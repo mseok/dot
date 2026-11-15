@@ -86,6 +86,13 @@ class SecretScanTest(unittest.TestCase):
         self.assertEqual(self.git('push', '-q', 'origin', 'main').returncode, 0)
         self.assertEqual(self.git('grep', '-c', STRIPE, 'refs/heads/main', cwd=self.remote).stdout, '')
 
+    def test_control_characters_inside_a_line_do_not_break_the_scan(self):
+        self.assertEqual(self.commit('odd.txt', 'plain\r\x01not a commit line\n\x01also not\n').returncode, 0)
+        out = self.root / 'history.json'
+        result = subprocess.run([str(HOOKS.parent / 'bin/secret-scan'), 'history', str(out), str(self.repo)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(out.exists())
+
     def test_the_repository_keeps_its_own_hooks(self):
         for name in ('pre-commit', 'post-commit', 'pre-push'):
             hook = self.repo / '.git/hooks' / name
