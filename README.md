@@ -385,6 +385,15 @@ ln -s $HOME/dot/config/wezterm $HOME/.config/wezterm
 ln -s $HOME/dot/config/vscode/settings.json "$HOME/Library/Application Support/Code/User/settings.json"
 ```
 
+The Git config sets `core.hooksPath` to `~/dot/git-hooks`, so every repository on the host runs
+`bin/secret-scan` before a commit and before a push and refuses one that carries a secret (provider
+token formats, private keys, URLs with a password, generated values assigned to a name such as
+`token` or `password`, files such as `.env`). Each hook then runs the repository's own hook of the
+same name from `.git/hooks`. A false alarm is marked with `secret-scan:allow` on its line;
+`--no-verify` is the manual override; `git config --global --unset core.hooksPath` turns the hooks
+off on a host. `bin/secret-scan history OUT.json REPO...` scans whole histories. Tests:
+`python3 -m unittest tests/test_secret_scan.py`.
+
 WezTerm follows the macOS appearance automatically: Catppuccin Latte in Light
 mode and Catppuccin Mocha in Dark mode. Neovim reads the terminal's reported
 background color through OSC 11, so it follows the same appearance locally and

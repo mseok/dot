@@ -6,3 +6,5 @@
 [init]
 	defaultBranch = main
 	templateDir = ~/.config/git/template
+[core]
+	hooksPath = ~/dot/git-hooks

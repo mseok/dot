@@ -1,0 +1,18 @@
+#!/bin/sh
+# Entry for every Git hook on this host (core.hooksPath points at this folder; each hook name here is a link to this file).
+# pre-commit and pre-push first run the secret scan; every hook then runs the repository's own hook of the same name,
+# because Git stops looking in .git/hooks once core.hooksPath is set.
+name=$(basename "$0")
+scan="$(dirname "$0")/../bin/secret-scan"
+own="$(git rev-parse --git-common-dir 2>/dev/null)/hooks/$name"
+case "$name" in
+  pre-commit)
+    "$scan" staged || exit 1 ;;
+  pre-push)
+    refs=$(cat)
+    printf '%s\n' "$refs" | "$scan" push || exit 1
+    if [ -x "$own" ]; then printf '%s\n' "$refs" | "$own" "$@"; exit $?; fi
+    exit 0 ;;
+esac
+if [ -x "$own" ]; then exec "$own" "$@"; fi
+exit 0
