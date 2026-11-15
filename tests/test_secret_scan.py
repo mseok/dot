@@ -40,10 +40,10 @@ class SecretScanTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def commit(self, name, text, force=False):
+    def commit(self, name, text, force=False, verify=True):
         self.write(name, text)
         self.git('add', *(['-f'] if force else []), name)
-        return self.git('commit', '-q', '-m', f'add {name}')
+        return self.git('commit', '-q', *([] if verify else ['--no-verify']), '-m', f'add {name}')
 
     def ahead(self):
         return int(self.git('rev-list', '--count', 'origin/main..HEAD').stdout)
@@ -71,9 +71,8 @@ class SecretScanTest(unittest.TestCase):
         self.assertEqual(self.commit('urls.py', f'BAD = ["{URL}"]  # secret-scan:allow\n').returncode, 0)
 
     def test_push_of_an_earlier_commit_with_a_key_is_refused_until_the_key_leaves_the_commits(self):
-        self.git('config', '--unset', 'core.hooksPath')            # the commit predates the hooks
-        self.assertEqual(self.commit('config/staging.env', f'URL=https://staging.example.invalid\nSTAGING_API_KEY={STRIPE}\n').returncode, 0)
-        self.git('config', 'core.hooksPath', str(HOOKS))
+        # a commit that got in without the commit hook (made before the hooks existed, or with --no-verify)
+        self.assertEqual(self.commit('config/staging.env', f'URL=https://staging.example.invalid\nSTAGING_API_KEY={STRIPE}\n', verify=False).returncode, 0)
         before = self.git('rev-parse', 'refs/heads/main', cwd=self.remote).stdout
         self.assertEqual(self.git('push', '-q', 'origin', 'main').returncode, 1)
         inside = subprocess.run([sys.executable, '-c', "import subprocess, sys; sys.exit(subprocess.run(['git', 'push', '-q', 'origin', 'HEAD']).returncode)"],
