@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "obsidian_main": {
+      "command": "${HOME}/.local/bin/obsidian-main-mcp",
+      "args": []
+    },
+    "zotero": {
+      "command": "${HOME}/.local/bin/zotero-mcp",
+      "args": [
+        "serve"
+      ],
+      "env": {
+        "ZOTERO_LOCAL": "true"
+      }
+    },
+    "adisinsight": {
+      "url": "https://adisinsight-mcp.springer.com/mcp"
+    },
+    "hwp-browser": {
+      "command": "/opt/homebrew/bin/node",
+      "args": [
+        "/Volumes/ExternalSSD/inbox/hwp-local-editor/scripts/claude-browser-config.mjs",
+        "--serve",
+        "--origins",
+        "http://127.0.0.1:8766;http://127.0.0.1:8767;http://127.0.0.1:8768;http://127.0.0.1:8769;http://127.0.0.1:8770;http://127.0.0.1:8771;http://127.0.0.1:8772;http://127.0.0.1:8773;http://127.0.0.1:8774;http://127.0.0.1:8775",
+        "--browser",
+        "chrome"
+      ]
+    }
+  }
+}

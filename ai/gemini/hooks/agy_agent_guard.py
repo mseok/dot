@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Antigravity PreToolUse adapter for ~/dot/bin/agent-guard.
+
+Translates Antigravity camelCase PreToolUse payloads (toolCall.{name, args})
+into the shared agent-guard checks (login-scan, identifiers, git) without
+copying rule patterns, and emits Antigravity's required JSON stdout contract:
+  {"decision": "allow"} or {"decision": "deny", "reason": "..."}.
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from itertools import takewhile
+from pathlib import Path
+
+DELEGATION_TOOLS = {"invoke_subagent", "send_message", "swarm", "post_message", "run_workflow"}
+WEB_TOOLS = {"search_web", "read_url_content"}
+
+
+def load_agent_guard() -> object | None:
+    dot_home = Path(os.environ.get("DOT_HOME") or (Path.home() / "dot"))
+    guard_path = dot_home / "bin" / "agent-guard"
+    if not guard_path.is_file():
+        return None
+    loader = SourceFileLoader("agent_guard", str(guard_path))
+    spec = spec_from_loader(loader.name, loader)
+    if spec is None:
+        return None
+    module = module_from_spec(spec)
+    loader.exec_module(module)
+    cfg_override = os.environ.get("AGENT_GUARD_CONFIG")
+    if cfg_override:
+        module.CONFIG = Path(cfg_override)
+    return module
+
+
+def check_agy_payload(payload: dict, guard: object) -> str | None:
+    tool_call = payload.get("toolCall")
+    if not isinstance(tool_call, dict):
+        return None
+    tool_name = str(tool_call.get("name") or "")
+    args = tool_call.get("args")
+    if not isinstance(args, dict):
+        args = {}
+
+    identifiers = guard.entries("identifiers")
+    if tool_name == "run_command":
+        cmd = str(args.get("CommandLine") or "")
+        if not cmd:
+            return None
+        # 1. Login/controller broad scan and archive extraction guard
+        login_hosts = {entry.lower() for entry in guard.entries("login-hosts")}
+        shared_roots = [entry.rstrip("/") for entry in guard.entries("shared-roots")]
+        reason = guard.check_login_scan(cmd, login_hosts, shared_roots, socket.gethostname())
+        if reason:
+            return reason
+        # 2. Identifier leak in network shell commands
+        if identifiers:
+            reason = guard.check_identifiers("Bash", {"command": cmd}, identifiers)
+            if reason:
+                return reason
+        # 3. Destructive git commands (reset --hard, clean -f, stash, whole-tree restore/checkout)
+        shell = guard.read_guard()
+        reason = guard.check_git(cmd, shell)
+        if reason:
+            return reason
+        # 4. Host policy: forced rm (-f / -rf) is disallowed; move to scratch instead
+        for tokens in shell.segments(cmd):
+            stripped = shell.strip_wrappers(list(tokens))
+            if stripped and os.path.basename(stripped[0]) == "rm":
+                opt_tokens = list(takewhile(lambda t: t != "--", stripped[1:]))
+                flags = "".join(t[1:] for t in opt_tokens if t.startswith("-") and not t.startswith("--"))
+                if "f" in flags or "--force" in opt_tokens:
+                    return (
+                        "agy-agent-guard blocked forced rm (rm -f / rm -rf): host policy forbids forced "
+                        "removes. Move unwanted files to a scratch or restore subfolder with mv instead."
+                    )
+        return None
+
+    if identifiers and tool_name in DELEGATION_TOOLS:
+        return guard.check_identifiers("Agent", args, identifiers)
+
+    if identifiers and tool_name in WEB_TOOLS:
+        return guard.check_identifiers("WebSearch", args, identifiers)
+
+    return None
+
+
+def main() -> int:
+    try:
+        payload = json.load(sys.stdin)
+    except ValueError:
+        sys.stdout.write('{"decision":"allow"}\n')
+        return 0
+    if not isinstance(payload, dict):
+        sys.stdout.write('{"decision":"allow"}\n')
+        return 0
+    guard = load_agent_guard()
+    if guard is None:
+        sys.stdout.write('{"decision":"allow"}\n')
+        return 0
+    reason = check_agy_payload(payload, guard)
+    if reason:
+        sys.stdout.write(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write('{"decision":"allow"}\n')
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

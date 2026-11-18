@@ -1,0 +1,16 @@
+{
+  "agy-agent-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|invoke_subagent|send_message|swarm|post_message|run_workflow|search_web|read_url_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ./hooks/agy_agent_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

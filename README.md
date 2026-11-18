@@ -57,7 +57,8 @@ This repository provides a comprehensive development environment setup including
 - **Window Management** (macOS): AeroSpace + SketchyBar + Borders
 - **Development Tools**: Git, eza, fzf, ripgrep, fd, Yazi file manager
 - **AI Tools**: GitHub Copilot
-- **Codex**: portable AGENTS policy, HPC rules, and repository-owned skills
+- **Codex & Claude Code**: portable `ai/codex/AGENTS.md` policy, HPC rules, and repository-owned skills
+- **Antigravity (Gemini)**: dedicated `ai/gemini/` plugin track (`rules/AGENTS.md`, progressive `trigger: model_decision` rules, and `agy_agent_guard.py`) installed via `bin/install_gemini.sh`
 - **Optional AI Integrations**: private single-writer Obsidian MCP gateway on macOS
 
 All configurations follow the XDG Base Directory specification (`~/.config/`).
@@ -298,6 +299,19 @@ user skills installed below `~/.codex/skills` as individual links below
 to skip it. `settings.json`, credentials, MCP registrations and hooks stay
 host-local. See [the Claude guidance guide](ai/claude/README.md).
 
+### Antigravity (Gemini)
+
+Antigravity uses a dedicated harness track (`ai/gemini/`) rather than sharing
+the 33 KB `ai/codex/AGENTS.md`. `~/dot/bin/install_gemini.sh` symlinks
+`plugin.json`, `hooks.json`, `hooks/agy_agent_guard.py`, `rules/*.md` (lean
+always-on `AGENTS.md` plus `trigger: model_decision` situational rules), and
+skills from `~/agent-skills/skills/gemini/` into
+`~/.gemini/config/plugins/migrated-settings/` (plus `hwp-agent-edit` when its
+checkout is present on the host). Verify installed symlinks with
+`~/dot/bin/install_gemini.sh --check`. Host-local `~/.gemini/config/config.json`
+and existing `mcp_config.json` are never modified. See
+[the Antigravity guidance guide](ai/gemini/README.md).
+
 ## Repository Setup
 
 ### 1. Clone the Repository
@@ -452,6 +466,7 @@ dot/
 ├── Brewfile              # macOS desired package state
 ├── bootstrap.sh          # clone-then-install entrypoint
 ├── install.sh            # platform dispatcher
+├── ai/                   # Agent guidance tracks (codex/, claude/, gemini/)
 ├── config/              # All tool configurations
 │   ├── nvim/           # Neovim (XDG)
 │   ├── tmux/           # Tmux
@@ -470,6 +485,7 @@ dot/
     ├── setup_macos.sh            # macOS bootstrap
     ├── install_codex.sh          # Codex base/rules/skills installer
     ├── install_claude.sh         # Claude guidance/skills aligned with Codex
+    ├── install_gemini.sh         # Antigravity (Gemini) plugin/rules/skills installer
     ├── update_environment.sh     # safe update/check entrypoint
     ├── tmux-*.sh               # Tmux utilities
     └── utilities.sh            # Cross-platform helpers

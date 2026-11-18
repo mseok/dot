@@ -2,10 +2,11 @@
 """SessionStart hook: report instruction-source drift once per session.
 
 Checks that ~/.codex/AGENTS.md and ~/.claude/CLAUDE.md are symlinks to the dot checkout's
-AGENTS.md, that no ~/.codex/AGENTS.override.md shadows the common file, and that a
-task-state file exists in the working tree (printing its goal and next action, and noting a
-copy of another handoff or a file over codex-task-state's size budget; the optional
-completion_criterion is printed when set). Prints a
+AGENTS.md, that ~/.gemini/config/plugins/migrated-settings/rules/AGENTS.md (when that plugin
+directory exists) links to dot's ai/gemini/rules/AGENTS.md, that no ~/.codex/AGENTS.override.md
+shadows the common file, and that a task-state file exists in the working tree (printing its
+goal and next action, and noting a copy of another handoff or a file over codex-task-state's
+size budget; the optional completion_criterion is printed when set). Prints a
 systemMessage only when something needs attention; never blocks.
 """
 import json
@@ -16,19 +17,30 @@ TASK_STATE_BUDGET = 12000  # BUDGET_BYTES in codex-task-state
 
 HOME = os.path.expanduser("~")
 SOURCE = os.path.join(HOME, "dot", "ai", "codex", "AGENTS.md")
+GEMINI_SOURCE = os.path.join(HOME, "dot", "ai", "gemini", "rules", "AGENTS.md")
 
 
 def main():
-    try:
-        payload = json.load(sys.stdin)
-    except ValueError:
+    if sys.stdin.isatty():
         payload = {}
+    else:
+        try:
+            payload = json.load(sys.stdin)
+        except ValueError:
+            payload = {}
     notes = []
     for link in (os.path.join(HOME, ".codex", "AGENTS.md"), os.path.join(HOME, ".claude", "CLAUDE.md")):
         if not os.path.islink(link):
             notes.append(f"{link} is not a symlink to the dot checkout")
         elif os.path.realpath(link) != os.path.realpath(SOURCE):
             notes.append(f"{link} -> {os.readlink(link)} (expected {SOURCE})")
+    gemini_plugin = os.path.join(HOME, ".gemini", "config", "plugins", "migrated-settings")
+    if os.path.isdir(gemini_plugin):
+        gemini_link = os.path.join(gemini_plugin, "rules", "AGENTS.md")
+        if not os.path.islink(gemini_link):
+            notes.append(f"{gemini_link} is not a symlink to the dot checkout")
+        elif os.path.realpath(gemini_link) != os.path.realpath(GEMINI_SOURCE):
+            notes.append(f"{gemini_link} -> {os.readlink(gemini_link)} (expected {GEMINI_SOURCE})")
     override = os.path.join(HOME, ".codex", "AGENTS.override.md")
     if os.path.exists(override):
         notes.append(f"{override} exists and shadows the common AGENTS.md for Codex")
