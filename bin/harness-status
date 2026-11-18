@@ -17,6 +17,7 @@ import html
 import json
 import os
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -39,6 +40,18 @@ for a in codex claude; do
   done
   emit "{\"skills\":\"$a\",\"repo_links\":$n,\"broken\":$(find -L "$HOME/.$a/skills" -maxdepth 1 -type l | wc -l | tr -d ' '),\"local\":\"${local_names# }\"}"
 done
+if [ -d "$HOME/.gemini/config/plugins/migrated-settings" ]; then
+  if [ -x "$HOME/dot/bin/install_gemini.sh" ]; then
+    g_out=$("$HOME/dot/bin/install_gemini.sh" --check 2>&1)
+    g_rc=$?
+  else
+    g_out="install_gemini.sh missing"
+    g_rc=1
+  fi
+  GEMINI_OUT="$g_out" GEMINI_RC="$g_rc" python3 -c 'import json,os; lines=os.environ["GEMINI_OUT"].strip().splitlines(); last=lines[-1] if lines else ""; summary=("migrated-settings " + last[last.find("("):]) if os.environ["GEMINI_RC"] == "0" and "(" in last else last; print(json.dumps({"gemini": True, "ok": os.environ["GEMINI_RC"] == "0", "summary": summary}))'
+else
+  emit '{"gemini":false}'
+fi
 if [ -x "$HOME/.local/bin/obsidian-research" ]; then
   pending=$("$HOME/.local/bin/obsidian-research" status 2>/dev/null | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["pending"]))' 2>/dev/null || echo -1)
   url=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.config/obsidian-mcp/client.json"))).get("gateway_url",""))' 2>/dev/null)
@@ -79,6 +92,8 @@ def run_probe(host):
             facts["skills"][item["skills"]] = item
         elif "agents" in item:
             facts["agents"] = item
+        elif "gemini" in item:
+            facts["gemini"] = item
         elif "research" in item:
             facts["research"] = item
     return facts
@@ -152,6 +167,15 @@ def host_checks(host, facts, agents_majority):
                 f"{client} skills",
                 level,
                 f"{skills['repo_links']} repo links, {skills['broken']} broken{local}",
+            )
+        )
+    gemini = facts.get("gemini", {})
+    if gemini.get("gemini"):
+        rows.append(
+            (
+                "gemini plugin",
+                "ok" if gemini.get("ok") else "bad",
+                gemini.get("summary") or ("verified" if gemini.get("ok") else "check failed"),
             )
         )
     research = facts.get("research", {})
@@ -254,13 +278,15 @@ td{{border-bottom:1px solid var(--border,#ddd);padding:5px 6px;vertical-align:to
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--config", default=os.path.expanduser("~/.config/harness-status/config.json")
     )
     parser.add_argument("--html", help="Write a status page to this path")
     args = parser.parse_args()
-    config = json.loads(Path(args.config).read_text())
+    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
     facts = [(host, run_probe(host)) for host in config["hosts"]]
     shas = [f["agents"]["agents"] for _, f in facts if "agents" in f]
     majority = max(set(shas), key=shas.count) if shas else None

@@ -11,9 +11,22 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 from datetime import datetime
 
-QUOTA_CMD = os.environ.get('FANOUT_PREFLIGHT_QUOTA_CMD') or 'node ' + shlex.quote(os.path.expanduser('~/.codex/skills/llm-quota/scripts/quota.mjs'))
+
+def default_quota_cmd():
+    for rel in (
+        '~/.codex/skills/llm-quota/scripts/quota.mjs',
+        '~/agent-skills/skills/codex/llm-quota/scripts/quota.mjs',
+    ):
+        candidate = os.path.expanduser(rel)
+        if os.path.isfile(candidate):
+            return 'node ' + shlex.quote(candidate)
+    return 'node ' + shlex.quote(os.path.expanduser('~/agent-skills/skills/codex/llm-quota/scripts/quota.mjs'))
+
+
+QUOTA_CMD = os.environ.get('FANOUT_PREFLIGHT_QUOTA_CMD') or default_quota_cmd()
 # Weekly-window points per million characters read, measured on 2026-11-10 with claude-sonnet-5-5 readers
 # (9 readers over 1.8M characters: +3 points; 18 readers over 4.4M: +2 points; orchestrator included). Rough.
 POINTS_PER_MILLION_CHARS = {'claude': (0.5, 1.7)}
@@ -57,8 +70,11 @@ def main():
     if args.chars and name in POINTS_PER_MILLION_CHARS:
         low, high = (rate * args.chars / 1e6 for rate in POINTS_PER_MILLION_CHARS[name])
         estimate = f'+{low:.1f} to +{high:.1f} weekly points for {args.chars / 1e6:.1f}M characters (2026-11-10 measurement)'
-    print(f'fan-out preflight: {args.agents} agents · model {args.model} · effort {args.effort} · search cap {args.search_cap} per agent · '
-          f'{quota_text(name)} · estimate {estimate} · output {args.output}')
+    line = (
+        f'fan-out preflight: {args.agents} agents · model {args.model} · effort {args.effort} · '
+        f'search cap {args.search_cap} per agent · {quota_text(name)} · estimate {estimate} · output {args.output}\n'
+    )
+    sys.stdout.buffer.write(line.encode('utf-8'))
 
 
 if __name__ == '__main__':
