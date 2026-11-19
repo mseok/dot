@@ -12,5 +12,14 @@
         ]
       }
     ]
+  },
+  "spend-evidence-status": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/bin/sh -c 'if [ -f /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence ]; then python3 -I /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence status --hook agy; else printf \"{}\\n\"; fi'",
+        "timeout": 5
+      }
+    ]
   }
 }

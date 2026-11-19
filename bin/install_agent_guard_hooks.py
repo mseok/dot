@@ -12,7 +12,12 @@ RULES = {
     'login-scan': 'Bash',
     'identifiers': 'Bash|Agent|Task|spawn_agent|send_input|WebFetch|WebSearch|web_run|web_search',
     'git': 'Bash|.*exec_command|shell|local_shell',
+    'spend': 'Bash|.*exec_command|shell|local_shell',
 }
+SPEND_SESSION_CMD = (
+    "/bin/sh -c 'if [ -f /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence ]; "
+    "then python3 -I /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence status --hook codex; fi'"
+)
 CONFIG = Path.home() / '.config' / 'agent-guard'
 
 
@@ -27,6 +32,9 @@ def prepare(path, hook):
         if not present:
             # Appending keeps the indexes, and so the Codex trust entries, of existing handlers.
             groups.append({'matcher': matcher, 'hooks': [{'type': 'command', 'command': command, 'timeout': 10}]})
+    sess_groups = config.setdefault('hooks', {}).setdefault('SessionStart', [])
+    if not any(h.get('command') == SPEND_SESSION_CMD for g in sess_groups for h in g.get('hooks', [])):
+        sess_groups.append({'hooks': [{'type': 'command', 'command': SPEND_SESSION_CMD, 'timeout': 5}]})
     encoded = (json.dumps(config, ensure_ascii=False, indent=2) + '\n').encode()
     return before, encoded
 

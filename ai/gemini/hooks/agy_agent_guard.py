@@ -68,7 +68,12 @@ def check_agy_payload(payload: dict, guard: object) -> str | None:
         reason = guard.check_git(cmd, shell)
         if reason:
             return reason
-        # 4. Host policy: forced rm (-f / -rf) is disallowed; move to scratch instead
+        # 4. Paid RunPod/OpenAI launches must run through spend-run for attribution
+        if hasattr(guard, "check_spend"):
+            reason = guard.check_spend(cmd, shell)
+            if reason:
+                return reason
+        # 5. Host policy: forced rm (-f / -rf) is disallowed; move to scratch instead
         for tokens in shell.segments(cmd):
             stripped = shell.strip_wrappers(list(tokens))
             if stripped and os.path.basename(stripped[0]) == "rm":

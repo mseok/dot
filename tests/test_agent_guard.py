@@ -72,5 +72,68 @@ class GitRuleTest(unittest.TestCase):
         self.assertIsNotNone(self.decision('Bash', {'command': "echo user's note\ngit reset --hard"}))
 
 
+SPEND_DENIED = [
+    'python3 -m leadatlas_policy.cli runpod-launch --config cfg.toml --approve-spend 24.00',
+    'python3 -m swarm_harness.cli matrix start cfg.toml --approve-spend 100',
+    'python3 src/agentic_opt/runpod_campaign.py --batch b1',
+    'python3 scripts/run_stage_a_suite.py --suite v1',
+    'python3 d2_literature/src/openai_extractor.py --batch b1',
+    'swarm-harness live-smoke --model gpt-6-luna',
+    'curl -X POST https://api.runpod.io/v2/pods -d \'{"name":"x"}\'',
+    'curl -s https://api.openai.com/v1/responses -d \'{"model":"gpt-6-luna"}\'',
+    'bash -lc "python3 -m leadatlas_policy.cli runpod-launch --config cfg.toml"',
+]
+SPEND_ALLOWED = [
+    'spend-run --purpose "LeadAtlas phase2" -- python3 -m leadatlas_policy.cli runpod-launch --approve-spend 24.00',
+    'SPEND_SESSION_ID=sess-123 python3 -m swarm_harness.cli matrix start cfg.toml --approve-spend 100',
+    'python3 -m leadatlas_policy.cli settle-finalize --batch-root runs/wave2',
+    'python3 -m leadatlas_policy.cli audit-pods',
+    'python3 -m leadatlas_policy.cli runpod-plan --config cfg.toml',
+    'python3 -m swarm_harness.cli matrix status cfg.toml',
+    'python3 -m swarm_harness.cli matrix plan cfg.toml',
+    'spend-evidence reconcile --settle',
+    'grep -n "runpod-launch" README.md',
+    'git commit -m "document runpod-launch and --approve-spend"',
+    'pytest tests/test_runpod_campaign.py',
+    'python3 -m unittest tests/test_spend.py',
+    'curl -s https://api.runpod.io/v2/pods',
+]
+AGY_HOOK = Path(__file__).resolve().parents[1] / 'ai/gemini/hooks/agy_agent_guard.py'
+
+
+class SpendRuleTest(unittest.TestCase):
+    def decision(self, tool_name, tool_input):
+        payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool_name, 'tool_input': tool_input}
+        result = subprocess.run([sys.executable, '-I', str(HOOK), 'spend'], input=json.dumps(payload),
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout) if result.stdout.strip() else None
+
+    def test_unwrapped_paid_launches_are_denied(self):
+        for command in SPEND_DENIED:
+            with self.subTest(command=command):
+                decision = self.decision('Bash', {'command': command})
+                self.assertIsNotNone(decision)
+                self.assertEqual(decision['hookSpecificOutput']['permissionDecision'], 'deny')
+
+    def test_wrapped_and_readonly_commands_pass(self):
+        for command in SPEND_ALLOWED:
+            with self.subTest(command=command):
+                self.assertIsNone(self.decision('Bash', {'command': command}))
+
+    def test_agy_adapter_blocks_and_allows_spend(self):
+        denied_payload = {'toolCall': {'name': 'run_command', 'args': {'CommandLine': SPEND_DENIED[0]}}}
+        res1 = subprocess.run([sys.executable, '-I', str(AGY_HOOK)], input=json.dumps(denied_payload),
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(res1.returncode, 0, res1.stderr)
+        self.assertEqual(json.loads(res1.stdout)['decision'], 'deny')
+
+        allowed_payload = {'toolCall': {'name': 'run_command', 'args': {'CommandLine': SPEND_ALLOWED[0]}}}
+        res2 = subprocess.run([sys.executable, '-I', str(AGY_HOOK)], input=json.dumps(allowed_payload),
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(res2.returncode, 0, res2.stderr)
+        self.assertEqual(json.loads(res2.stdout)['decision'], 'allow')
+
+
 if __name__ == '__main__':
     unittest.main()

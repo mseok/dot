@@ -51,6 +51,14 @@ SHELL_KEYWORDS = {'then', 'do', 'else', 'elif', 'if', 'while', 'until', '!', '{'
 GIT_VALUE_OPTIONS = {'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'}
 SHORT_FLAGS = re.compile(r'-[A-Za-z]+')
 WHOLE_TREE = {'.', './', ':/', ':/.', '*'}
+SPEND_SAFE_PROGS = {
+    'spend-run', 'spend-evidence', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'git',
+    'cat', 'head', 'tail', 'less', 'ls', 'eza', 'sed', 'awk', 'echo', 'printf',
+    'pytest', 'ruff', 'mypy', 'flake8', 'wc', 'diff', 'find', 'stat', 'file',
+}
+SPEND_PAID_SCRIPTS = ('runpod_campaign', 'openai_extractor', 'run_stage_a_suite')
+SPEND_READONLY_SUBS = {'status', 'plan', 'report', 'finalize', 'settle-finalize', 'settle', 'audit', 'audit-pods', 'verify-evidence'}
+SPEND_HTTP_PAID_URL = re.compile(r'https?://(?:api\.runpod\.io/v2/pods|api\.openai\.com/v1/(?:responses|chat/completions))\b')
 
 
 def entries(name):
@@ -252,6 +260,59 @@ def check_git(command, shell):
             'command, tell them it was blocked and let them run it themselves.')
 
 
+def _spend_finding(command, shell):
+    """Return a short label when a shell command launches paid RunPod/OpenAI work without spend-run."""
+    for raw_tokens in shell.segments(command):
+        if any(tok.startswith('SPEND_SESSION_ID=') for tok in raw_tokens):
+            continue
+        tokens = shell.strip_wrappers(list(dropwhile(SHELL_KEYWORDS.__contains__, raw_tokens)))
+        if not tokens:
+            continue
+        prog = program(tokens[0])
+        if prog in SPEND_SAFE_PROGS:
+            continue
+        if prog in RUNNERS:
+            for tok in tokens[1:]:
+                if ' ' in tok:
+                    nested = _spend_finding(tok, shell)
+                    if nested:
+                        return nested
+        rest = tokens[1:]
+        if any(flag in rest for flag in ('--help', '-h', '--dry-run')) or 'unittest' in rest or 'pytest' in rest:
+            continue
+        if '--approve-spend' in rest or any(arg.startswith('--approve-spend=') for arg in rest):
+            return '--approve-spend launch'
+        if 'runpod-launch' in rest or prog == 'runpod-launch':
+            return 'runpod-launch'
+        if 'live-smoke' in rest:
+            return 'live-smoke'
+        for idx, tok in enumerate(rest):
+            if tok == 'matrix' and idx + 1 < len(rest) and rest[idx + 1] == 'start':
+                return 'matrix start'
+        if any(any(s in tok for s in SPEND_PAID_SCRIPTS) for tok in tokens):
+            if not SPEND_READONLY_SUBS.intersection(rest):
+                return next(s for s in SPEND_PAID_SCRIPTS if any(s in tok for tok in tokens))
+        if prog in ('curl', 'http', 'https', 'xh'):
+            joined = ' '.join(tokens)
+            is_post = any(arg in ('-d', '--data', '--data-raw', '--data-binary', '--json') for arg in rest) or (
+                '-X' in rest and 'POST' in rest
+            ) or '--request=POST' in rest
+            if is_post and SPEND_HTTP_PAID_URL.search(joined):
+                return f'{prog} POST to paid API'
+    return None
+
+
+def check_spend(command, shell):
+    finding = _spend_finding(command, shell)
+    if finding is None:
+        return None
+    return (
+        f'agent-guard blocked a paid RunPod/OpenAI launch ({finding}) without spend-run attribution. '
+        'Wrap it with `spend-run --purpose "<사용 목적>" -- <기존 명령>` so project, purpose, pod IDs and '
+        'OpenAI receipts are recorded automatically (or pass SPEND_SESSION_ID inside an active spend-run session).'
+    )
+
+
 def deny(reason):
     return {'systemMessage': reason,
             'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
@@ -260,7 +321,7 @@ def deny(reason):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('rule', choices=['login-scan', 'identifiers', 'git'])
+    parser.add_argument('rule', choices=['login-scan', 'identifiers', 'git', 'spend'])
     rule = parser.parse_args().rule
     payload = json.load(sys.stdin)
     tool_name = payload.get('tool_name', '')
@@ -276,6 +337,10 @@ def main():
         shell = read_guard()
         if tool_name.rsplit('__', 1)[-1] in shell.SHELL_TOOLS:
             reason = check_git(command_text(tool_input), shell)
+    elif rule == 'spend':
+        shell = read_guard()
+        if tool_name.rsplit('__', 1)[-1] in shell.SHELL_TOOLS:
+            reason = check_spend(command_text(tool_input), shell)
     if reason:
         print(json.dumps(deny(reason)))
 
