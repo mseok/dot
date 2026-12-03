@@ -48,7 +48,9 @@ fi
 
 if [[ ! -d "$DOT_HOME/.git" ]]; then
   mkdir -p "$(dirname "$DOT_HOME")"
-  if exists git; then
+  # On a fresh Mac /usr/bin/git is only a stub until the Command Line Tools
+  # exist (Homebrew's installer adds them later), so download the archive.
+  if exists git && { [[ "$(uname -s)" != "Darwin" ]] || xcode-select -p >/dev/null 2>&1; }; then
     log "Cloning $REPO_URL into $DOT_HOME..."
     git clone --depth 1 --branch "$DOT_BRANCH" "$REPO_URL" "$DOT_HOME"
   else

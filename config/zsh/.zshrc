@@ -6,6 +6,11 @@ elif [[ -x /usr/local/bin/brew ]]; then
     eval "$(/usr/local/bin/brew shellenv)"
 fi
 
+# rustup is keg-only in Homebrew; its cargo/rustc proxies live here.
+if [[ -n "${HOMEBREW_PREFIX:-}" && -d "$HOMEBREW_PREFIX/opt/rustup/bin" ]]; then
+    PATH="$HOMEBREW_PREFIX/opt/rustup/bin:$PATH"
+fi
+
 PATH="${PATH//\$HOME\/.codex\/bin/}"
 PATH="${PATH//::/:}"
 PATH="${PATH#:}"

@@ -30,6 +30,7 @@ brew "zoxide"
 brew "bat"
 brew "lazygit"
 brew "uv"
+brew "ruff"    # required by bin/anti-slop-py and its hook installer
 brew "pixi"
 brew "node"
 brew "python@3.11"

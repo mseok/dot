@@ -103,40 +103,15 @@ check_homebrew() {
   log "Homebrew found: $(brew --version | head -1)"
 }
 
-trust_homebrew_external_packages() {
-  if ! brew help trust >/dev/null 2>&1; then
-    log "Homebrew tap trust is unavailable; no explicit trust setup is needed."
-    return 0
-  fi
-
-  log "Trusting the non-official Homebrew packages declared by this setup..."
-  brew trust --formula FelixKratz/formulae/sketchybar
-  brew trust --formula FelixKratz/formulae/borders
-  brew trust --cask nikitabobko/tap/aerospace
-}
-
 install_homebrew_packages() {
-  if [[ -f "$DOT_HOME/Brewfile" ]] && brew bundle --help >/dev/null 2>&1; then
-    log "Reconciling Homebrew packages from Brewfile..."
-    if [[ "${DOT_SETUP_UPGRADE:-0}" == "1" ]]; then
-      brew bundle install --file="$DOT_HOME/Brewfile" --upgrade
-    else
-      brew bundle install --file="$DOT_HOME/Brewfile" --no-upgrade
-    fi
-    # macOS does not activate quarantined fonts, and Homebrew font casks arrive quarantined.
-    xattr -d com.apple.quarantine "$HOME"/Library/Fonts/* 2>/dev/null || true
-    return 0
+  log "Reconciling Homebrew packages from Brewfile..."
+  local mode=--no-upgrade
+  [[ "${DOT_SETUP_UPGRADE:-0}" == "1" ]] && mode=--upgrade
+  if ! brew bundle install --file="$DOT_HOME/Brewfile" "$mode"; then
+    warn "Some Brewfile entries failed (App Store sign-in? network?); continuing. Rerun install.sh to retry."
   fi
-
-  warn "brew bundle is unavailable; using the legacy package list."
-  brew tap nikitabobko/tap
-  brew tap FelixKratz/formulae
-  trust_homebrew_external_packages
-  brew install neovim tmux git gh pre-commit starship eza fzf ripgrep fd yazi \
-               chafa imagemagick ffmpeg poppler resvg sevenzip jq zoxide bat \
-               lazygit uv pixi node python@3.11 herdr mas \
-               FelixKratz/formulae/sketchybar FelixKratz/formulae/borders
-  brew install --cask nikitabobko/tap/aerospace codex tailscale-app slack
+  # macOS does not activate quarantined fonts, and Homebrew font casks arrive quarantined.
+  xattr -d com.apple.quarantine "$HOME"/Library/Fonts/* 2>/dev/null || true
 }
 
 setup_shell_integration() {
@@ -347,44 +322,8 @@ print_post_install() {
   cat <<'EOS'
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-✅ macOS Setup Complete!
-
-What was installed:
-• Core tools: Neovim, Tmux, Git, Starship, eza, fzf, ripgrep, fd, Yazi, Codex CLI
-• Terminal: herdr
-• Apps: Tailscale (GUI + CLI), Slack, KakaoTalk (App Store)
-• Window Management: Aerospace, SketchyBar, Borders
-• Languages: Node.js, Python 3.11
-
-What was configured:
-• Shell integration (zsh/bash)
-• Neovim → ~/.config/nvim
-• Tmux → ~/.tmux.conf
-• Git → ~/.gitconfig
-• Starship → ~/.config/starship.toml
-• Yazi → ~/.config/yazi
-• Aerospace → ~/.config/aerospace
-• SketchyBar → ~/.config/sketchybar
-
-Next steps:
-1. Restart your shell:
-   exec $SHELL -l
-
-2. Verify installations:
-   nvim --version
-   tmux -V
-   starship --version
-   codex --version
-   aerospace --version
-
-3. Install Tmux plugins:
-   - Start tmux
-   - Press: Ctrl+b then Shift+I
-
-4. (Optional) Set up GitHub Copilot in Neovim:
-   nvim
-   :Copilot setup
-
+✅ macOS setup complete: Brewfile packages, config links, macOS defaults.
+Next: exec $SHELL -l, then start tmux and press Ctrl+b Shift+I for plugins.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 EOS
 }
@@ -395,9 +334,6 @@ main() {
   log "Starting macOS dotfiles setup..."
 
   check_homebrew
-  if [[ -f "$DOT_HOME/Brewfile" ]] && brew bundle --help >/dev/null 2>&1; then
-    log "Homebrew trust is declared in Brewfile for non-official packages"
-  fi
   install_homebrew_packages
   setup_shell_integration
   setup_neovim

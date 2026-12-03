@@ -10,6 +10,8 @@ usage() {
 Usage: ./install.sh [options]
 
 Options:
+  --bootstrap           First-time macOS setup: one sudo prompt, App Store and
+                        GitHub sign-in, private repos, Xcode, Clipway and Tether.
   --upgrade             Upgrade managed applications while installing.
   --install-homebrew    Install Homebrew if it is missing on macOS.
   --yes                 Non-interactive Homebrew install attempt on macOS.
@@ -29,6 +31,9 @@ EOF
 
 while (( $# > 0 )); do
   case "$1" in
+    --bootstrap)
+      export DOT_BOOTSTRAP=1 DOT_ASSUME_YES=1 DOT_SETUP_INSTALL_HOMEBREW=1
+      ;;
     --upgrade)
       export DOT_SETUP_UPGRADE=1 DOT_BOOTSTRAP_UPDATE=1
       ;;
@@ -84,6 +89,19 @@ done
 
 export DOTFILES_HOME="$DOT_HOME"
 
+if [[ "${DOT_BOOTSTRAP:-0}" == "1" ]]; then
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    printf '%s\n' '--bootstrap is macOS-only.' >&2
+    exit 2
+  fi
+  # Ask for the password once and keep the sudo timestamp fresh until exit.
+  sudo -v </dev/tty
+  ( while kill -0 "$$" 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
+  SUDO_KEEPALIVE=$!
+  trap 'kill "$SUDO_KEEPALIVE" 2>/dev/null' EXIT
+  bash "$DOT_HOME/bin/bootstrap_macos.sh" pre
+fi
+
 case "$(uname -s)" in
   Darwin)
     bash "$DOT_HOME/bin/setup_macos.sh"
@@ -117,4 +135,8 @@ if [[ "${DOT_SKIP_CLAUDE:-0}" == "1" ]]; then
   printf '\033[1;33m[WARN]\033[0m Skipping repository-managed Claude files.\n'
 else
   bash "$DOT_HOME/bin/install_claude.sh"
+fi
+
+if [[ "${DOT_BOOTSTRAP:-0}" == "1" ]]; then
+  bash "$DOT_HOME/bin/bootstrap_macos.sh" post
 fi
