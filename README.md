@@ -47,9 +47,19 @@ on larger storage. See `bin/initialize_ubuntu.sh`.
 | Window management (macOS) | `config/aerospace`, `config/sketchybar` (+ Borders) |
 | Git (shared) / Git (this host only) | `config/git/.gitconfig` / `~/.gitconfig.local` |
 | Agent guidance and hooks | `ai/codex`, `ai/claude`, `ai/gemini`; skills in `~/agent-skills` |
+| Claude Code mods (e.g. `usage-progress`) | plugin folders in `~/agent-skills/skills/codex`, linked by `bin/install_claude.sh` |
+| Private apps built from source (Tether, Clipway) | `bin/bootstrap_macos.sh` (`install.sh --bootstrap`) |
 
 The terminal is herdr. Installers back up an existing regular file before
 linking over it and never overwrite a non-empty directory.
+
+To add something, edit its source of truth and rerun the installer (or
+`bin/update_environment.sh --apply` once committed):
+
+- an app or CLI: a `brew`, `cask` or `mas` line in `Brewfile`;
+- a macOS setting: a `defaults write` line in `bin/macos_defaults.sh`;
+- something only this host needs (paths, credentials): `~/.gitconfig.local`,
+  `~/.zshrc` below the `source` line, or the tool's own host-local settings.
 
 ### Git hooks
 
@@ -107,8 +117,11 @@ Package policy:
   compatible versions, including the Codex CLI cask and the Tree-sitter CLI
   needed to build parser updates; `--apply` uses `brew bundle ... --upgrade`.
   The non-official AeroSpace, SketchyBar, and Borders entries declare
-  item-level trust so Homebrew 6 can load them without an interactive trust
-  repair step.
+  item-level trust so Homebrew loads them without an interactive trust repair
+  step. `mas` entries (KakaoTalk, Xcode) need an App Store sign-in; a failed
+  entry is reported and the rest of the install continues, so rerun to retry.
+  Font casks arrive quarantined and macOS ignores quarantined fonts, so the
+  installer clears that flag in `~/Library/Fonts`.
 - Linux/HPC: `config/tools/pixi-terminal-packages.txt` is the user-local
   terminal/image package set. It includes the Tree-sitter CLI needed to build
   parser updates. Pixi keeps the global `dot-terminal` environment and
@@ -135,12 +148,13 @@ $HOME/dot/install.sh
 
 ## Codex and HPC policy
 
-The installer also configures the portable part of Codex. On Linux/HPC it
-installs or refreshes:
+The installer also configures the portable part of Codex on every platform.
+It installs or refreshes:
 
 - `$CODEX_HOME/AGENTS.md` as a link to the common `ai/codex/AGENTS.md`, including
   the complete policy for server execution;
-- `$CODEX_HOME/rules/hpc.rules` as a link to the repository policy; and
+- on Linux/HPC only (or with `--hpc`), `$CODEX_HOME/rules/hpc.rules` as a link
+  to the repository policy; and
 - personal Codex and Claude skills from the separate `~/agent-skills` Git
   repository, using individual links under their user skill directories.
 
@@ -205,8 +219,10 @@ See [the Codex guidance guide](ai/codex/README.md) for source ownership and scop
 Claude Code shares the Codex guidance and skills. `~/dot/bin/install_claude.sh`
 links `~/.claude/CLAUDE.md` to the common `ai/codex/AGENTS.md` and mirrors the
 user skills installed below `~/.codex/skills` as individual links below
-`~/.claude/skills`. It runs after the Codex installer; set `DOT_SKIP_CLAUDE=1`
-to skip it. `settings.json`, credentials, MCP registrations and hooks stay
+`~/.claude/skills`. Claude Code mods kept in `~/agent-skills/skills/codex`
+(folders with `.claude-plugin/plugin.json` and no `SKILL.md`, such as
+`usage-progress`) are linked there too, where Claude Code loads them as
+plugins. It runs after the Codex installer; set `DOT_SKIP_CLAUDE=1` to skip it. `settings.json`, credentials, MCP registrations and hooks stay
 host-local. See [the Claude guidance guide](ai/claude/README.md).
 
 ### Antigravity (Gemini)
@@ -219,7 +235,10 @@ skills from `~/agent-skills/skills/gemini/` into
 `~/.gemini/config/plugins/migrated-settings/` (plus `hwp-agent-edit` when its
 checkout is present on the host). Verify installed symlinks with
 `~/dot/bin/install_gemini.sh --check`. Host-local `~/.gemini/config/config.json`
-and existing `mcp_config.json` are never modified. See
+and existing `mcp_config.json` are never modified. On macOS `install.sh` runs
+it after the Codex installer (set `DOT_SKIP_GEMINI=1` to skip); the
+Antigravity app and its `agy` CLI come from the `Brewfile` (`antigravity`,
+`antigravity-cli`; update `agy` with Homebrew, not `agy update`). See
 [the Antigravity guidance guide](ai/gemini/README.md).
 
 ## Obsidian MCP (macOS, optional)

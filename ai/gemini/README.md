@@ -49,6 +49,11 @@ the shared Codex / Claude Code guidance (`ai/codex/AGENTS.md`), per the user's
 ~/dot/bin/install_gemini.sh --check
 ```
 
+On macOS `~/dot/install.sh` runs the installer for you after the Codex step
+(`DOT_SKIP_GEMINI=1` skips it). The Antigravity app and the `agy` CLI are
+`Brewfile` casks (`antigravity`, `antigravity-cli`); Homebrew updates `agy`, so
+use `brew upgrade --cask antigravity-cli` rather than `agy update`.
+
 The installer symlinks `plugin.json`, `hooks.json`, `hooks/agy_agent_guard.py`,
 `rules/*.md`, and every skill from `~/agent-skills/skills/gemini/` (plus
 `hwp-agent-edit` from its checkout when present). Existing host-local
