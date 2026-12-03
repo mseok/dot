@@ -44,7 +44,8 @@ cask "codex"
 cask "tailscale-app"  # GUI app; its pkg also installs the tailscale CLI
 cask "slack"
 cask "raycast"      # launcher on cmd-space (see bin/macos_defaults.sh)
-cask "antigravity"  # Antigravity agent IDE (configured by bin/install_gemini.sh)
+cask "antigravity"      # Antigravity agent IDE (configured by bin/install_gemini.sh)
+cask "antigravity-cli"  # agy command
 
 # Fonts used by SketchyBar
 cask "font-jetbrains-mono-nerd-font"
