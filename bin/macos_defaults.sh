@@ -12,10 +12,12 @@ defaults write com.apple.dock autohide -bool true
 defaults write NSGlobalDomain _HIHideMenuBar -bool true
 osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to true' >/dev/null 2>&1 || true
 
-# Keyboard: very fast key repeat (15 ms; System Settings' fastest is 2) and no
-# press-and-hold accent popup, so holding a key repeats it. Apps launched
+# Keyboard: repeat starts after ~225 ms (InitialKeyRepeat 15, the shortest in
+# System Settings) and repeats every 30 ms (KeyRepeat 2; units are 15 ms), with
+# no press-and-hold accent popup, so holding a key repeats it. Apps launched
 # afterwards pick it up; log out and in for everything.
-defaults write NSGlobalDomain KeyRepeat -int 1
+defaults write NSGlobalDomain InitialKeyRepeat -int 15
+defaults write NSGlobalDomain KeyRepeat -int 2
 defaults write NSGlobalDomain ApplePressAndHoldEnabled -bool false
 
 # Raycast on cmd-space: disable Spotlight's cmd-space (symbolic hotkey 64) and
