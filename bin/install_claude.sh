@@ -17,6 +17,7 @@ DOT_HOME="$(cd "$SCRIPT_DIR/.." && pwd)"
 GUIDANCE_SOURCE="$DOT_HOME/ai/codex/AGENTS.md"
 CLAUDE_TARGET_HOME="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CODEX_TARGET_HOME="${CODEX_HOME:-$HOME/.codex}"
+AGENT_SKILLS_HOME="${AGENT_SKILLS_HOME:-$HOME/agent-skills}"
 GUIDANCE_ONLY=0
 
 log()   { printf '\033[1;32m[INFO]\033[0m %s\n' "$*"; }
@@ -157,6 +158,30 @@ mirror_codex_skills() {
   done
 }
 
+# Claude Code mods (folders with .claude-plugin/plugin.json and no SKILL.md) in
+# agent-skills are not Codex skills. Claude Code auto-loads a plugin folder placed
+# in ~/.claude/skills/<name>, so link them there.
+link_claude_mods() {
+  local skills_root="$CLAUDE_TARGET_HOME/skills" src_root="$AGENT_SKILLS_HOME/skills/codex"
+  local entry name installed
+
+  [[ -d "$src_root" ]] || return 0
+  mkdir -p "$skills_root"
+  for entry in "$src_root"/*; do
+    [[ -f "$entry/.claude-plugin/plugin.json" && ! -f "$entry/SKILL.md" ]] || continue
+    name="$(basename "$entry")"
+    installed="$skills_root/$name"
+    if [[ -L "$installed" && "$(readlink "$installed")" == "$entry" ]]; then
+      continue
+    elif [[ -e "$installed" || -L "$installed" ]]; then
+      warn "Leaving existing entry untouched: $installed"
+    else
+      ln -s "$entry" "$installed"
+      log "Linked Claude Code mod: $installed -> $entry"
+    fi
+  done
+}
+
 main() {
   if [[ ! -f "$GUIDANCE_SOURCE" ]]; then
     error "Common guidance is missing from this checkout: $GUIDANCE_SOURCE"
@@ -171,6 +196,7 @@ main() {
     log "Guidance-only update: skills unchanged."
   else
     mirror_codex_skills
+    link_claude_mods
   fi
 
   cat <<EOF
@@ -178,6 +204,7 @@ main() {
 Claude installation summary
   common guidance: $CLAUDE_TARGET_HOME/CLAUDE.md -> $GUIDANCE_SOURCE
   skills: mirrored from $CODEX_TARGET_HOME/skills (host-local directories kept)
+  mods: Claude Code plugin folders from $AGENT_SKILLS_HOME/skills/codex
   host-local state: settings.json, auth, MCP, hooks, plugins (unchanged)
 EOF
 }

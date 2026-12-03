@@ -107,6 +107,11 @@ else
   bash "$DOT_HOME/bin/install_codex.sh" ${codex_args[@]+"${codex_args[@]}"}
 fi
 
+# Antigravity's plugin/rules/skills track (macOS; the app comes from the Brewfile).
+if [[ "$(uname -s)" == "Darwin" && "${DOT_SKIP_GEMINI:-0}" != "1" ]]; then
+  bash "$DOT_HOME/bin/install_gemini.sh"
+fi
+
 # Claude mirrors the Codex guidance and skills, so it runs after Codex.
 if [[ "${DOT_SKIP_CLAUDE:-0}" == "1" ]]; then
   printf '\033[1;33m[WARN]\033[0m Skipping repository-managed Claude files.\n'
