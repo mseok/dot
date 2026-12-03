@@ -104,7 +104,7 @@ else
   if [[ "$(uname -s)" == "Linux" ]]; then
     codex_args+=(--hpc)
   fi
-  bash "$DOT_HOME/bin/install_codex.sh" "${codex_args[@]}"
+  bash "$DOT_HOME/bin/install_codex.sh" ${codex_args[@]+"${codex_args[@]}"}
 fi
 
 # Claude mirrors the Codex guidance and skills, so it runs after Codex.

@@ -51,7 +51,7 @@ links are created, while an existing non-empty directory is never overwritten.
 
 This repository provides a comprehensive development environment setup including:
 
-- **Terminal**: WezTerm with tmux integration
+- **Terminal**: herdr with tmux integration
 - **Shell**: Zsh/Bash with Starship prompt
 - **Editor**: Neovim with native vim.pack plugin management, LSP, and AI completions
 - **Window Management** (macOS): AeroSpace + SketchyBar + Borders
@@ -101,7 +101,7 @@ script runs:
 brew bundle install --file=$HOME/dot/Brewfile --no-upgrade
 ```
 
-It includes WezTerm, Neovim, tmux, Yazi plus the image-preview dependencies
+It includes herdr, Neovim, tmux, Yazi plus the image-preview dependencies
 (ImageMagick, chafa, ffmpeg, poppler, resvg), and the terminal workflow tools.
 The normal macOS window-management services are started on a fresh install;
 use `$HOME/dot/install.sh --no-services` when setting up without launching them.
@@ -110,7 +110,7 @@ use `$HOME/dot/install.sh --no-services` when setting up without launching them.
 
 | Tool | Installation | Documentation |
 |------|-------------|---------------|
-| **WezTerm** | `brew install --cask wezterm` | [wezfurlong.org/wezterm](https://wezfurlong.org/wezterm/) |
+| **herdr** | `brew install herdr` | [herdr.dev](https://herdr.dev) |
 | **Codex CLI** | `brew install --cask codex` | [github.com/openai/codex](https://github.com/openai/codex) |
 | **Aerospace** | `brew install --cask nikitabobko/tap/aerospace` | [nikitabobko.github.io/AeroSpace](https://nikitabobko.github.io/AeroSpace/) |
 | **SketchyBar** | `brew install sketchybar` | [felixkratz.github.io/SketchyBar](https://felixkratz.github.io/SketchyBar/) |
@@ -152,7 +152,7 @@ This script installs:
 - UV (universal version manager)
 - ripgrep + fd
 - Symlinks configurations to `~/.config/`
-- User terminfo entries for WezTerm and tmux when `tic` is available
+- User terminfo entry for tmux when `tic` is available
 
 For manual installation details and environment overrides, see
 `bin/initialize_ubuntu.sh`.
@@ -184,9 +184,8 @@ $HOME/dot/bin/update_environment.sh --apply --plugins
 The update command refuses tracked or untracked Git changes, never resets or
 force-pulls, and does not launch missing macOS window-management apps by
 default. When AeroSpace, SketchyBar, or a tmux server is already running, the
-updated configuration is reloaded automatically. WezTerm watches its linked
-configuration and reloads it through its normal config-reload behavior. It
-validates tmux and WezTerm configuration after the update. If an application
+updated configuration is reloaded automatically. It validates the tmux
+configuration after the update. If an application
 release requires a config migration, the repository change should be reviewed
 as a normal Git diff; arbitrary upstream version changes cannot be made safely
 by a generic script.
@@ -392,9 +391,6 @@ ln -s $HOME/dot/config/yazi/keymap.toml ~/.config/yazi/keymap.toml
 ln -s $HOME/dot/config/yazi/package.toml ~/.config/yazi/package.toml
 # Keep mutable plugin checkouts in ~/.config/yazi/plugins, outside Git.
 
-# WezTerm terminal
-ln -s $HOME/dot/config/wezterm $HOME/.config/wezterm
-
 # VS Code (optional)
 ln -s $HOME/dot/config/vscode/settings.json "$HOME/Library/Application Support/Code/User/settings.json"
 ```
@@ -408,8 +404,7 @@ same name from `.git/hooks`. A false alarm is marked with `secret-scan:allow` on
 off on a host. `bin/secret-scan history OUT.json REPO...` scans whole histories. Tests:
 `python3 -m unittest tests/test_secret_scan.py`.
 
-WezTerm follows the macOS appearance automatically: Catppuccin Latte in Light
-mode and Catppuccin Mocha in Dark mode. Neovim reads the terminal's reported
+Neovim reads the terminal's reported
 background color through OSC 11, so it follows the same appearance locally and
 through SSH/tmux when the terminal supports the query. `DOT_THEME=light|dark`
 can be used as an explicit override for unusual or older terminal paths.
@@ -474,7 +469,6 @@ dot/
 │   ├── bash/           # Bash shell
 │   ├── git/            # Git config
 │   ├── starship/       # Starship prompt (XDG)
-│   ├── wezterm/        # WezTerm terminal (XDG)
 │   ├── yazi/           # Yazi file manager (XDG)
 │   ├── aerospace/      # Aerospace WM (macOS)
 │   ├── sketchybar/     # SketchyBar (macOS)

@@ -128,14 +128,6 @@ check_config_state() {
     fi
   fi
 
-  if [[ "$(uname -s)" == "Darwin" ]] && exists wezterm; then
-    if wezterm show-keys --lua >/dev/null 2>&1; then
-      log "WezTerm config: OK"
-    else
-      warn "WezTerm config: validation failed"
-    fi
-  fi
-
   if exists yazi; then
     version_line "Yazi" yazi --version
   fi

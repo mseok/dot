@@ -714,7 +714,6 @@ install_color_profile() {
   fi
 
   mkdir -p "$HOME/.terminfo"
-  tic -x -o "$HOME/.terminfo" "$REPO_ROOT/config/terminal/wezterm.src"
   tic -x -o "$HOME/.terminfo" "$REPO_ROOT/config/terminal/tmux-256color.src"
 }
 
@@ -859,8 +858,8 @@ Next steps:
     fd --version | head -n 1
     starship --version
 
-For image previews in WezTerm over SSH:
-• Run: TERM_PROGRAM=WezTerm yazi (or use the `y`/`yw` shell helpers).
+For image previews in Yazi:
+• Run `y` (Yazi with cd-on-exit).
 • In Yazi, press T to maximize the preview pane, + / - to zoom.
 • Run `ya env` and check that the adapter is `Iip`.
 

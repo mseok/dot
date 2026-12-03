@@ -123,6 +123,8 @@ install_homebrew_packages() {
     else
       brew bundle install --file="$DOT_HOME/Brewfile" --no-upgrade
     fi
+    # macOS does not activate quarantined fonts, and Homebrew font casks arrive quarantined.
+    xattr -d com.apple.quarantine "$HOME"/Library/Fonts/* 2>/dev/null || true
     return 0
   fi
 
@@ -132,9 +134,9 @@ install_homebrew_packages() {
   trust_homebrew_external_packages
   brew install neovim tmux git gh pre-commit starship eza fzf ripgrep fd yazi \
                chafa imagemagick ffmpeg poppler resvg sevenzip jq zoxide bat \
-               lazygit uv pixi node python@3.11 \
+               lazygit uv pixi node python@3.11 herdr mas \
                FelixKratz/formulae/sketchybar FelixKratz/formulae/borders
-  brew install --cask wezterm nikitabobko/tap/aerospace codex
+  brew install --cask nikitabobko/tap/aerospace codex tailscale-app slack
 }
 
 setup_shell_integration() {
@@ -204,11 +206,6 @@ setup_git() {
 setup_starship() {
   log "Setting up Starship prompt..."
   link_config "$DOT_HOME/config/starship/starship.toml" "$HOME/.config/starship.toml"
-}
-
-setup_wezterm() {
-  log "Setting up WezTerm configuration..."
-  link_config "$DOT_HOME/config/wezterm" "$HOME/.config/wezterm"
 }
 
 setup_yazi() {
@@ -336,6 +333,16 @@ setup_vscode() {
   fi
 }
 
+setup_tailscale_cli() {
+  # The standalone Tailscale app only exposes its CLI from inside the bundle.
+  local app_bin="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+  [[ -x "$app_bin" ]] || return 0
+  mkdir -p "$HOME/.local/bin"
+  printf '#!/bin/sh\nexec %s "$@"\n' "$app_bin" > "$HOME/.local/bin/tailscale"
+  chmod +x "$HOME/.local/bin/tailscale"
+  log "Tailscale CLI wrapper: ~/.local/bin/tailscale"
+}
+
 print_post_install() {
   cat <<'EOS'
 
@@ -344,7 +351,8 @@ print_post_install() {
 
 What was installed:
 • Core tools: Neovim, Tmux, Git, Starship, eza, fzf, ripgrep, fd, Yazi, Codex CLI
-• Terminal: WezTerm
+• Terminal: herdr
+• Apps: Tailscale (GUI + CLI), Slack, KakaoTalk (App Store)
 • Window Management: Aerospace, SketchyBar, Borders
 • Languages: Node.js, Python 3.11
 
@@ -354,7 +362,6 @@ What was configured:
 • Tmux → ~/.tmux.conf
 • Git → ~/.gitconfig
 • Starship → ~/.config/starship.toml
-• WezTerm → ~/.config/wezterm
 • Yazi → ~/.config/yazi
 • Aerospace → ~/.config/aerospace
 • SketchyBar → ~/.config/sketchybar
@@ -397,11 +404,12 @@ main() {
   setup_tmux
   setup_git
   setup_starship
-  setup_wezterm
   setup_yazi
   setup_yazi_plugins
   setup_macos_window_management
   setup_vscode
+  setup_tailscale_cli
+  bash "$DOT_HOME/bin/macos_defaults.sh"
 
   print_post_install
 

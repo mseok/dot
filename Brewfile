@@ -33,9 +33,21 @@ brew "uv"
 brew "pixi"
 brew "node"
 brew "python@3.11"
+brew "herdr"
+brew "mas"
+brew "rustup"  # Rust toolchain (Tether build)
 brew "FelixKratz/formulae/sketchybar", trusted: true
 brew "FelixKratz/formulae/borders", trusted: true
 
-cask "wezterm"
 cask "nikitabobko/tap/aerospace", trusted: true
 cask "codex"
+cask "tailscale-app"  # GUI app; its pkg also installs the tailscale CLI
+cask "slack"
+
+# Fonts used by SketchyBar
+cask "font-jetbrains-mono-nerd-font"
+cask "font-sketchybar-app-font"
+
+# Mac App Store (requires signing in to the App Store app first)
+mas "KakaoTalk", id: 869223134
+mas "Xcode", id: 497799835  # full toolchain (Metal compiler for Tether)

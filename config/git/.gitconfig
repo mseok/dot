@@ -8,3 +8,5 @@
 	templateDir = ~/.config/git/template
 [core]
 	hooksPath = ~/dot/git-hooks
+[include]
+	path = ~/.gitconfig.local
