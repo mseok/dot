@@ -5,6 +5,7 @@
 	email = 45076203+mseok@users.noreply.github.com
 [init]
 	defaultBranch = main
-	templateDir = ~/.config/git/template
 [core]
 	hooksPath = ~/dot/git-hooks
+[include]
+	path = ~/.gitconfig.local

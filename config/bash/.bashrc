@@ -72,6 +72,10 @@ if command -v zoxide >/dev/null 2>&1; then
     eval "$(zoxide init bash)"
 fi
 
+if command -v starship >/dev/null 2>&1; then
+    eval "$(starship init bash)"
+fi
+
 y() {
     if ! command -v yazi >/dev/null 2>&1; then
         echo "yazi is not installed or not on PATH" >&2
@@ -81,11 +85,7 @@ y() {
     local tmp cwd yazi_status
     tmp="$(mktemp "${TMPDIR:-/tmp}/yazi-cwd.XXXXXX")" || return 1
 
-    if [ "${YAZI_FORCE_WEZTERM:-0}" = 1 ]; then
-        TERM_PROGRAM=WezTerm command yazi "$@" --cwd-file="$tmp"
-    else
-        command yazi "$@" --cwd-file="$tmp"
-    fi
+    command yazi "$@" --cwd-file="$tmp"
     yazi_status=$?
 
     if [ -r "$tmp" ]; then
@@ -96,10 +96,6 @@ y() {
     fi
     rm -f "$tmp"
     return "$yazi_status"
-}
-
-yw() {
-    YAZI_FORCE_WEZTERM=1 y "$@"
 }
 
 uv() {
