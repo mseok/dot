@@ -75,8 +75,8 @@ Install the tool before the `thread-handoff` text that tells agents to delete
 reversed decisions. To roll back, restore the old tool with `path` added to the
 metadata keys it drops, so handoffs the new tool wrote stay writable.
 
-`AGENTS.md` holds one upstream text, sections 1 to 3 of its Coding guidelines:
-adapted from the `CLAUDE.md` of multica-ai/andrej-karpathy-skills (formerly
+Earlier versions of the Coding guidelines in `AGENTS.md` were adapted
+from the `CLAUDE.md` of multica-ai/andrej-karpathy-skills (formerly
 forrestchang) at commit 2c60614, MIT; sections 2-3 rewritten locally on
 2026-10-15; on 2026-10-17 its section 1 was folded into the lead-in because it
 contradicted the working agreement's ask rules, section 4 was condensed and
@@ -89,7 +89,9 @@ The former Attention-kind response-style block
 found it bleeding into manuscripts, emails and UI work and measured two of its
 rules as unfollowed; the full body is installed as the opt-in Claude Code output
 style `~/.claude/output-styles/attention-kind.md`, and the original block is
-kept in the audit folder. A trim pass on 2026-10-17 moved procedures that a
+kept in the audit folder. The current `Writing style` section covers chat
+replies, the intended reader of a deliverable, and terminology in research writing.
+A trim pass on 2026-10-17 moved procedures that a
 skill already carries (Slurm launch contract, staging and polling; comparison
 labelling; handoff fields) into those skills, host facts into host-context,
 and split the body into one rule per bullet; the audit folder's trim ledger
