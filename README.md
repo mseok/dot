@@ -227,8 +227,8 @@ host-local. See [the Claude guidance guide](ai/claude/README.md).
 
 ### Antigravity (Gemini)
 
-Antigravity uses a dedicated harness track (`ai/gemini/`) rather than sharing
-the 33 KB `ai/codex/AGENTS.md`. `~/dot/bin/install_gemini.sh` symlinks
+Antigravity loads the same `ai/codex/AGENTS.md` as Codex and Claude Code
+through `ai/gemini/rules/AGENTS.md`. Its own installer, `~/dot/bin/install_gemini.sh`, symlinks
 `plugin.json`, `hooks.json`, `hooks/agy_agent_guard.py`, `rules/*.md` (lean
 always-on `AGENTS.md` plus `trigger: model_decision` situational rules), and
 skills from `~/agent-skills/skills/gemini/` into

@@ -1,9 +1,11 @@
 ---
 trigger: model_decision
-description: Live shared documents (Overleaf, Google Docs, Figma), desktop GUI and browser automation, Hancom HWP/HWPX, KakaoTalk read-only AX, and HTML preview publishing rules. Activate when editing or inspecting shared docs, Figma, HWP, GUI apps, or publishing HTML deliverables.
+description: Use for live shared documents (Overleaf, Google Docs, Figma), desktop and browser automation, Hancom HWP/HWPX, KakaoTalk read-only AX, HTML previews, and Antigravity's molecular structure viewer and interactive widgets.
 ---
 
 # Live Shared Documents, GUI Automation, and HTML Delivery
+
+For interactive molecular structures, open the `science` plugin's [Biomolecular Structure Viewer](sidecar://science/biomolecular_structure_viewer/ui.html) with a `.cif` or `.pdb` in the artifact directory. For figures or Remote Control, use the existing PyMOL environment (`~/.cache/pymol-oss/env`) and the project's RDKit environment with `concept-figure` or `nature-figure`. Use `generative_ui` for widgets and omit the `U+E200` marker.
 
 - **Live shared documents (Overleaf, Google Docs, Figma)**:
   - Read from an export or local copy, never by select-all or keystrokes in the live editor.

@@ -151,6 +151,10 @@ gemini_src = dot_home / "ai" / "gemini"
 if not (gemini_src / "plugin.json").is_file() or not (gemini_src / "rules" / "AGENTS.md").is_file():
     sys.stderr.write(f"[ERR ] Missing Gemini source bundle under {gemini_src}\n")
     raise SystemExit(1)
+shared_guidance = dot_home / "ai" / "codex" / "AGENTS.md"
+if (gemini_src / "rules" / "AGENTS.md").resolve() != shared_guidance.resolve():
+    sys.stderr.write(f"[ERR ] Gemini rules/AGENTS.md must link to {shared_guidance}\n")
+    raise SystemExit(1)
 
 config_json = config_dir / "config.json"
 config_json_stat = (config_json.stat().st_mtime_ns, config_json.stat().st_size) if config_json.exists() else None
