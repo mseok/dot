@@ -100,8 +100,8 @@ SPEND_ALLOWED = [
     'uv run ruff check src/agentic_opt/runpod_campaign.py',
     'python3 -I -m ruff check src/agentic_opt/runpod_campaign.py',
     'python3 -c "from pathlib import Path; print(len(Path(\'src/agentic_opt/runpod_campaign.py\').read_text()))"',
-    '/Users/mseok/.local/bin/spend-run --purpose "test" -- python3 src/agentic_opt/runpod_campaign.py --batch b1',
-    'cd /workspace && /Users/mseok/.local/bin/spend-run --purpose "test" -- python3 src/agentic_opt/runpod_campaign.py --batch b1',
+    '/home/user/.local/bin/spend-run --purpose "test" -- python3 src/agentic_opt/runpod_campaign.py --batch b1',
+    'cd /workspace && /home/user/.local/bin/spend-run --purpose "test" -- python3 src/agentic_opt/runpod_campaign.py --batch b1',
 ]
 AGY_HOOK = Path(__file__).resolve().parents[1] / 'ai/gemini/hooks/agy_agent_guard.py'
 
