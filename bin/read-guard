@@ -29,7 +29,7 @@ import re
 import shlex
 import sys
 
-SHELL_TOOLS = {'Bash', 'exec_command', 'shell', 'shell_command', 'local_shell', 'unified_exec'}
+SHELL_TOOLS = {'Bash', 'exec', 'exec_command', 'shell', 'shell_command', 'local_shell', 'unified_exec'}
 RESTRICTED_MODEL = re.compile(r'fable|opus[-_ ]?5[-_. ]5(?!\d)')
 TRANSCRIPT_MODEL = re.compile(r'"model"\s*:\s*"([^"]+)"')
 TRANSCRIPT_TAIL = 1 << 20

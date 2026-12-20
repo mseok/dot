@@ -17,7 +17,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "/bin/sh -c 'if [ -f /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence ]; then python3 -I /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence status --hook agy; else printf \"{}\\n\"; fi'",
+        "command": "/bin/sh -c 'SE=$(command -v spend-evidence 2>/dev/null || ([ -x \"$HOME/.local/bin/spend-evidence\" ] && printf \"%s\" \"$HOME/.local/bin/spend-evidence\")); if [ -n \"$SE\" ]; then python3 -I \"$SE\" status --hook agy; else printf \"{}\\n\"; fi'",
         "timeout": 5
       }
     ]

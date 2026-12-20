@@ -55,10 +55,13 @@ SPEND_SAFE_PROGS = {
     'spend-run', 'spend-evidence', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'git',
     'cat', 'head', 'tail', 'less', 'ls', 'eza', 'sed', 'awk', 'echo', 'printf',
     'pytest', 'ruff', 'mypy', 'flake8', 'wc', 'diff', 'find', 'stat', 'file',
+    'anti-slop-py', 'black', 'isort', 'pyflakes', 'pylint', 'node', 'npm',
 }
+SPEND_SAFE_PY_MODULES = {'ruff', 'pytest', 'unittest', 'mypy', 'flake8', 'py_compile', 'ast', 'compileall', 'pip', 'venv'}
 SPEND_PAID_SCRIPTS = ('runpod_campaign', 'openai_extractor', 'run_stage_a_suite')
-SPEND_READONLY_SUBS = {'status', 'plan', 'report', 'finalize', 'settle-finalize', 'settle', 'audit', 'audit-pods', 'verify-evidence'}
+SPEND_READONLY_SUBS = {'status', 'plan', 'report', 'finalize', 'settle-finalize', 'settle', 'audit', 'audit-pods', 'verify-evidence', 'check'}
 SPEND_HTTP_PAID_URL = re.compile(r'https?://(?:api\.runpod\.io/v2/pods|api\.openai\.com/v1/(?:responses|chat/completions))\b')
+KNOWN_RULES = {'pre-tool', 'login-scan', 'identifiers', 'git', 'spend'}
 
 
 def entries(name):
@@ -262,6 +265,8 @@ def check_git(command, shell):
 
 def _spend_finding(command, shell):
     """Return a short label when a shell command launches paid RunPod/OpenAI work without spend-run."""
+    extra_scripts = tuple(entries('spend-scripts'))
+    paid_scripts = SPEND_PAID_SCRIPTS + extra_scripts
     for raw_tokens in shell.segments(command):
         if any(tok.startswith('SPEND_SESSION_ID=') for tok in raw_tokens):
             continue
@@ -271,6 +276,16 @@ def _spend_finding(command, shell):
         prog = program(tokens[0])
         if prog in SPEND_SAFE_PROGS:
             continue
+        # Unwrap `uv run ...` so `uv run ruff check ...` or `uv run spend-run ...` is recognized
+        if prog == 'uv' and len(tokens) > 2 and tokens[1] == 'run':
+            idx = 2
+            while idx < len(tokens) and tokens[idx].startswith('-'):
+                idx += 2 if tokens[idx] in ('--with', '--python', '--directory', '--project', '--group', '--extra') else 1
+            if idx < len(tokens):
+                tokens = tokens[idx:]
+                prog = program(tokens[0])
+                if prog in SPEND_SAFE_PROGS:
+                    continue
         if prog in RUNNERS:
             for tok in tokens[1:]:
                 if ' ' in tok:
@@ -280,6 +295,17 @@ def _spend_finding(command, shell):
         rest = tokens[1:]
         if any(flag in rest for flag in ('--help', '-h', '--dry-run')) or 'unittest' in rest or 'pytest' in rest:
             continue
+        is_python = prog.startswith('python')
+        m_module = None
+        if is_python and '-m' in rest:
+            m_idx = rest.index('-m')
+            if m_idx + 1 < len(rest):
+                m_module = rest[m_idx + 1]
+        # Safe Python module invocations (e.g., python3 -m ruff / pytest / mypy / py_compile)
+        if m_module and m_module.split('.', 1)[0] in SPEND_SAFE_PY_MODULES:
+            continue
+        # Inline python -c inspection/import snippets should not match script filenames merely read as text
+        is_py_inline = is_python and '-c' in rest
         if '--approve-spend' in rest or any(arg.startswith('--approve-spend=') for arg in rest):
             return '--approve-spend launch'
         if 'runpod-launch' in rest or prog == 'runpod-launch':
@@ -289,9 +315,22 @@ def _spend_finding(command, shell):
         for idx, tok in enumerate(rest):
             if tok == 'matrix' and idx + 1 < len(rest) and rest[idx + 1] == 'start':
                 return 'matrix start'
-        if any(any(s in tok for s in SPEND_PAID_SCRIPTS) for tok in tokens):
-            if not SPEND_READONLY_SUBS.intersection(rest):
-                return next(s for s in SPEND_PAID_SCRIPTS if any(s in tok for tok in tokens))
+        if not is_py_inline:
+            # Match only when a paid script is actually executed (first positional script or -m target), not merely read/linted
+            exec_targets = []
+            if is_python:
+                if m_module:
+                    exec_targets.append(m_module)
+                else:
+                    for tok in rest:
+                        if not tok.startswith('-'):
+                            exec_targets.append(tok)
+                            break
+            else:
+                exec_targets.append(tokens[0])
+            if any(any(s in target for s in paid_scripts) for target in exec_targets):
+                if not SPEND_READONLY_SUBS.intersection(rest):
+                    return next(s for s in paid_scripts if any(s in target for target in exec_targets))
         if prog in ('curl', 'http', 'https', 'xh'):
             joined = ' '.join(tokens)
             is_post = any(arg in ('-d', '--data', '--data-raw', '--data-binary', '--json') for arg in rest) or (
@@ -313,6 +352,27 @@ def check_spend(command, shell):
     )
 
 
+def check_pre_tool(tool_name, tool_input):
+    """Run all applicable PreToolUse checks in one process."""
+    leaf = tool_name.rsplit('__', 1)[-1]
+    shell = read_guard()
+    if leaf in shell.SHELL_TOOLS:
+        cmd = command_text(tool_input)
+        login_hosts = {entry.lower() for entry in entries('login-hosts')}
+        shared_roots = [entry.rstrip('/') for entry in entries('shared-roots')]
+        reason = check_login_scan(cmd, login_hosts, shared_roots, socket.gethostname())
+        if reason:
+            return reason
+        reason = check_identifiers(tool_name, tool_input, entries('identifiers'))
+        if reason:
+            return reason
+        reason = check_git(cmd, shell)
+        if reason:
+            return reason
+        return check_spend(cmd, shell)
+    return check_identifiers(tool_name, tool_input, entries('identifiers'))
+
+
 def deny(reason):
     return {'systemMessage': reason,
             'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
@@ -321,13 +381,23 @@ def deny(reason):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('rule', choices=['login-scan', 'identifiers', 'git', 'spend'])
+    parser.add_argument('rule', nargs='?', default='pre-tool')
     rule = parser.parse_args().rule
-    payload = json.load(sys.stdin)
+    if rule not in KNOWN_RULES:
+        sys.stderr.write(f'agent-guard: unknown rule {rule!r}; skipping\n')
+        return
+    try:
+        payload = json.load(sys.stdin)
+    except ValueError:
+        return
+    if not isinstance(payload, dict):
+        return
     tool_name = payload.get('tool_name', '')
     tool_input = payload.get('tool_input') or {}
     reason = None
-    if rule == 'login-scan' and tool_name == 'Bash':
+    if rule == 'pre-tool':
+        reason = check_pre_tool(tool_name, tool_input)
+    elif rule == 'login-scan' and tool_name == 'Bash':
         login_hosts = {entry.lower() for entry in entries('login-hosts')}
         shared_roots = [entry.rstrip('/') for entry in entries('shared-roots')]
         reason = check_login_scan(command_text(tool_input), login_hosts, shared_roots, socket.gethostname())

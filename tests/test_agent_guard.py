@@ -97,6 +97,11 @@ SPEND_ALLOWED = [
     'pytest tests/test_runpod_campaign.py',
     'python3 -m unittest tests/test_spend.py',
     'curl -s https://api.runpod.io/v2/pods',
+    'uv run ruff check src/agentic_opt/runpod_campaign.py',
+    'python3 -I -m ruff check src/agentic_opt/runpod_campaign.py',
+    'python3 -c "from pathlib import Path; print(len(Path(\'src/agentic_opt/runpod_campaign.py\').read_text()))"',
+    '/Users/mseok/.local/bin/spend-run --purpose "test" -- python3 src/agentic_opt/runpod_campaign.py --batch b1',
+    'cd /workspace && /Users/mseok/.local/bin/spend-run --purpose "test" -- python3 src/agentic_opt/runpod_campaign.py --batch b1',
 ]
 AGY_HOOK = Path(__file__).resolve().parents[1] / 'ai/gemini/hooks/agy_agent_guard.py'
 
@@ -149,6 +154,21 @@ class SpendRuleTest(unittest.TestCase):
                                      capture_output=True, text=True, check=False)
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual(json.loads(res.stdout)['decision'], 'allow')
+
+    def test_pre_tool_unified_mode_covers_codex_exec(self):
+        for tool_name in ('Bash', 'exec', 'exec_command'):
+            for cmd in ('git reset --hard', SPEND_DENIED[0]):
+                with self.subTest(tool=tool_name, cmd=cmd):
+                    payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool_name, 'tool_input': {'command': cmd}}
+                    res = subprocess.run([sys.executable, '-I', str(HOOK), 'pre-tool'], input=json.dumps(payload),
+                                         capture_output=True, text=True, check=False)
+                    self.assertEqual(res.returncode, 0, res.stderr)
+                    self.assertEqual(json.loads(res.stdout)['hookSpecificOutput']['permissionDecision'], 'deny')
+        ok_payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'exec', 'tool_input': {'command': SPEND_ALLOWED[0]}}
+        res = subprocess.run([sys.executable, '-I', str(HOOK), 'pre-tool'], input=json.dumps(ok_payload),
+                             capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout.strip(), '')
 
 
 if __name__ == '__main__':

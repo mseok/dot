@@ -21,7 +21,12 @@ WEB_TOOLS = {"search_web", "read_url_content"}
 
 
 def load_agent_guard() -> object | None:
-    dot_home = Path(os.environ.get("DOT_HOME") or (Path.home() / "dot"))
+    env_dot = os.environ.get("DOT_HOME") or os.environ.get("DOTFILES_HOME")
+    if env_dot:
+        dot_home = Path(env_dot)
+    else:
+        home_dot = Path.home() / "dot"
+        dot_home = home_dot if (home_dot / "bin" / "agent-guard").is_file() else Path(__file__).resolve().parents[3]
     guard_path = dot_home / "bin" / "agent-guard"
     if not guard_path.is_file():
         return None
