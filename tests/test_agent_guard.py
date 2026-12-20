@@ -134,6 +134,22 @@ class SpendRuleTest(unittest.TestCase):
         self.assertEqual(res2.returncode, 0, res2.stderr)
         self.assertEqual(json.loads(res2.stdout)['decision'], 'allow')
 
+    def test_agy_adapter_blocks_catastrophic_rm_and_allows_scoped_rm(self):
+        for cmd in ['rm -rf /', 'rm -rf ~', 'rm -rf /Volumes/ExternalSSD', 'rm -rf .git', 'rm -rf *']:
+            with self.subTest(denied=cmd):
+                payload = {'toolCall': {'name': 'run_command', 'args': {'CommandLine': cmd}}}
+                res = subprocess.run([sys.executable, '-I', str(AGY_HOOK)], input=json.dumps(payload),
+                                     capture_output=True, text=True, check=False)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(json.loads(res.stdout)['decision'], 'deny')
+        for cmd in ['rm -rf /tmp/build-out', 'rm -rf /Volumes/ExternalSSD/scratch/tmp-dir', 'rm -f build.log']:
+            with self.subTest(allowed=cmd):
+                payload = {'toolCall': {'name': 'run_command', 'args': {'CommandLine': cmd}}}
+                res = subprocess.run([sys.executable, '-I', str(AGY_HOOK)], input=json.dumps(payload),
+                                     capture_output=True, text=True, check=False)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(json.loads(res.stdout)['decision'], 'allow')
+
 
 if __name__ == '__main__':
     unittest.main()

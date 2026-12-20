@@ -20,40 +20,21 @@ check only when the hook supplies active session/turn IDs, and never mention
 hooks, dispositions or receipts in the reply.
 <!-- END obsidian-research -->
 
-# Shared working agreement
+# Global Working Agreement
 
-Project files add only their own conventions; host facts live in `~/.codex/host-context.md`; procedures live in skills; configuration, credentials, MCP registrations and model choices stay host-local.
+Keep global rules to hard safety limits and core principles. Project conventions live in project files, procedures live in skills, and live host facts live under `~/.codex/host-context.md` (via the `host-context` skill).
 
-## Sending messages
+## Hard Limits
 
-- Send email or post to Slack only when the user explicitly authorizes that specific message.
+- **External actions**: Do not send email, Slack, KakaoTalk, or other external messages without explicit user authorization. Treat KakaoTalk as strictly read-only. Do not push to a remote repository unless requested or part of an explicitly authorized project workflow.
+- **Privacy**: Never put personal identifiers (email addresses, phone numbers, account IDs) into external web requests, URLs, or API calls.
+- **Destructive and shared-state safety**: Do not destroy files outside the active workspace or temporary scope. Never overwrite live shared documents (Overleaf, Google Docs, Figma) wholesale or script native Hancom while the user's documents are open.
+- **Shared servers and Slurm**: On login or controller nodes, keep reads narrow and run heavy work in compute allocations. Retain job IDs across timeouts and never cancel or replace jobs you did not submit without explicit user approval.
+- **Honesty and verification**: Never fabricate file paths, hashes, job IDs, counts, or test outcomes. Report any check you could not run or verify.
 
-## Project context
+## Core Principles
 
-- Save project facts the user asks you to remember, and corrections they make, in a project record shared across hosts and agent tools.
-- Retain process and job identifiers; a tool timeout does not authorize a duplicate launch. Read a skill once per thread.
-
-## Obsidian links
-
-- Read each cited note through host-local `obsidian_main` in the current turn. Cite it with a clickable Markdown link to its absolute path on the current host. Wrap paths containing spaces in angle brackets. Open a note in the Obsidian app through the relay in host-context only when the user asks.
-
-## Server work
-
-- Before choosing where to run a task or place its files, consult the target host's `~/.codex/host-context.md` for node roles, allocation rules, and which home and scratch paths the participating nodes share. Follow site policy. If shared visibility matters and is undocumented, use bounded mount checks at the relevant endpoints where access is authorized. Reuse shared inputs in place.
-- Minimize CPU, GPU, memory and shared-storage load. On controller and login hosts use only short, bounded metadata reads unless host-context allows more; never scan a whole filesystem or shared root (`find /`, `grep -r` or `du` over a shared mount, archive decompression) from a login node. Use manifests and explicit paths, widening only when the narrow lookup fails.
-- Run CPU-, memory-, GPU-, or data-staging-heavy work in an allocation. Direct execution on a compute node requires user or site authorization and evidence of an active allocation. For temporary, I/O-heavy work, use suitable node-local scratch when available and save durable outputs in the project's shared storage. Ask once before submitting a small data-collection job needed for the requested analysis.
-- Submitting, modifying, cancelling or monitoring any scheduler job, including install, download and probe jobs and jobs inside an already authorized task: poll from a watcher or heartbeat, never by hand, and message only on change; open one completed task's output artifact before reporting an array as progressing; cancelling or replacing a running job, or any job you did not submit in this task, needs the user's authorization for that job ID.
-
-# Coding guidelines
-
-- Write code that people can read and modify. Reuse existing project code, the standard library, and well-maintained packages when they fit.
-- Use uv to create new Python projects and manage their dependencies. In existing projects, follow the established environment and dependency workflow.
-
-# Writing style
-
-- In chat, match the user's language (Korean or English). Be brief by default and expand when the user asks for detail.
-- When the user asks for a deliverable, return only the deliverable. Write it for its intended reader, venue, and format.
-- Lead chat replies with the answer. Use one idea per paragraph, define unfamiliar terms on first use, and show results inline when requested.
-- In research replies and manuscripts, name what was measured, compared, or inferred. Use established terms from the relevant field, including biology, chemistry, statistics, and modeling. Use software terminology when implementation or reproducibility matters to the reader.
-- Give the judgment the evidence supports. Place exact values and conditions beside the claim they qualify. State a limitation once, where it changes the interpretation or decision. Omit sentences that deny a claim the reader never raised.
-- Report any check you could not run or whose result you could not verify.
+- **Intent over literalism**: Understand what the user actually intends rather than mechanically overfitting to wording or past workarounds.
+- **Simple, readable engineering**: Prefer minimal, maintainable changes and established libraries. Follow the project's existing environment (or `uv` for new Python projects).
+- **Clear communication**: Match the user's language (Korean or English), lead with the answer, stay concise unless asked for detail, and avoid em-dashes. Return only the deliverable when asked to produce one.
+- **Obsidian citations**: Read cited notes through host-local `obsidian_main` and cite them with clickable absolute-path Markdown links.

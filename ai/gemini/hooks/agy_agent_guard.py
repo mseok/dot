@@ -2,8 +2,8 @@
 """Antigravity PreToolUse adapter for ~/dot/bin/agent-guard.
 
 Translates Antigravity camelCase PreToolUse payloads (toolCall.{name, args})
-into the shared agent-guard checks (login-scan, identifiers, git) without
-copying rule patterns, and emits Antigravity's required JSON stdout contract:
+into the shared agent-guard checks (login-scan, identifiers, git, spend) plus
+catastrophic-target rm protection, emitting Antigravity's JSON stdout contract:
   {"decision": "allow"} or {"decision": "deny", "reason": "..."}.
 """
 from __future__ import annotations
@@ -14,7 +14,6 @@ import socket
 import sys
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
-from itertools import takewhile
 from pathlib import Path
 
 DELEGATION_TOOLS = {"invoke_subagent", "send_message", "swarm", "post_message", "run_workflow"}
@@ -36,6 +35,37 @@ def load_agent_guard() -> object | None:
     if cfg_override:
         module.CONFIG = Path(cfg_override)
     return module
+
+
+def check_catastrophic_rm(cmd: str, shell: object) -> str | None:
+    """Block rm only when targeting catastrophic root/home/volume/.git paths."""
+    home = str(Path.home()).rstrip("/")
+    protected = {
+        "/", "/*", "~", "~/", "$HOME", "${HOME}", home, f"{home}/*",
+        "/Volumes", "/Volumes/ExternalSSD", "/Volumes/ExternalSSD/*",
+        ".", "..", "*", ".git",
+    }
+    for tokens in shell.segments(cmd):
+        stripped = shell.strip_wrappers(list(tokens))
+        if not stripped or os.path.basename(stripped[0]) != "rm":
+            continue
+        targets: list[str] = []
+        after_dd = False
+        for tok in stripped[1:]:
+            if not after_dd and tok == "--":
+                after_dd = True
+                continue
+            if not after_dd and tok.startswith("-"):
+                continue
+            targets.append(tok)
+        for raw in targets:
+            norm = raw.rstrip("/") or "/"
+            if raw in protected or norm in protected or os.path.basename(norm) == ".git":
+                return (
+                    f"agy-agent-guard blocked catastrophic rm target ({raw!r}). "
+                    "Scoped cleanup inside a workspace, scratch, or /tmp is allowed."
+                )
+    return None
 
 
 def check_agy_payload(payload: dict, guard: object) -> str | None:
@@ -73,17 +103,10 @@ def check_agy_payload(payload: dict, guard: object) -> str | None:
             reason = guard.check_spend(cmd, shell)
             if reason:
                 return reason
-        # 5. Host policy: forced rm (-f / -rf) is disallowed; move to scratch instead
-        for tokens in shell.segments(cmd):
-            stripped = shell.strip_wrappers(list(tokens))
-            if stripped and os.path.basename(stripped[0]) == "rm":
-                opt_tokens = list(takewhile(lambda t: t != "--", stripped[1:]))
-                flags = "".join(t[1:] for t in opt_tokens if t.startswith("-") and not t.startswith("--"))
-                if "f" in flags or "--force" in opt_tokens:
-                    return (
-                        "agy-agent-guard blocked forced rm (rm -f / rm -rf): host policy forbids forced "
-                        "removes. Move unwanted files to a scratch or restore subfolder with mv instead."
-                    )
+        # 5. Catastrophic rm targets only (normal scoped rm -rf is allowed)
+        reason = check_catastrophic_rm(cmd, shell)
+        if reason:
+            return reason
         return None
 
     if identifiers and tool_name in DELEGATION_TOOLS:
