@@ -47,7 +47,7 @@ on larger storage. See `bin/initialize_ubuntu.sh`.
 | Window management (macOS) | `config/aerospace`, `config/sketchybar` (+ Borders) |
 | Git (shared) / Git (this host only) | `config/git/.gitconfig` / `~/.gitconfig.local` |
 | Agent guidance and hooks | `ai/codex`, `ai/claude`, `ai/gemini`; skills in `~/agent-skills` |
-| Claude Code mods (e.g. `usage-progress`) | plugin folders in `~/agent-skills/skills/codex`, linked by `bin/install_claude.sh` |
+| Claude Code mods (optional) | `.claude-plugin` folders in `~/agent-skills/skills/codex`, linked by `bin/install_claude.sh` |
 | Private apps built from source (Tether, Clipway) | `bin/bootstrap_macos.sh` (`install.sh --bootstrap`) |
 
 The terminal is herdr. Installers back up an existing regular file before
@@ -219,10 +219,9 @@ See [the Codex guidance guide](ai/codex/README.md) for source ownership and scop
 Claude Code shares the Codex guidance and skills. `~/dot/bin/install_claude.sh`
 links `~/.claude/CLAUDE.md` to the common `ai/codex/AGENTS.md` and mirrors the
 user skills installed below `~/.codex/skills` as individual links below
-`~/.claude/skills`. Claude Code mods kept in `~/agent-skills/skills/codex`
-(folders with `.claude-plugin/plugin.json` and no `SKILL.md`, such as
-`usage-progress`) are linked there too, where Claude Code loads them as
-plugins. It runs after the Codex installer; set `DOT_SKIP_CLAUDE=1` to skip it. `settings.json`, credentials, MCP registrations and hooks stay
+`~/.claude/skills`. Any optional Claude Code mod kept in `~/agent-skills/skills/codex`
+(a folder with `.claude-plugin/plugin.json` and no `SKILL.md`) is linked there too, where Claude Code loads it as
+a plugin. It runs after the Codex installer; set `DOT_SKIP_CLAUDE=1` to skip it. `settings.json`, credentials, MCP registrations and hooks stay
 host-local. See [the Claude guidance guide](ai/claude/README.md).
 
 ### Antigravity (Gemini)
@@ -231,7 +230,7 @@ Antigravity loads the same `ai/codex/AGENTS.md` as Codex and Claude Code
 through `ai/gemini/rules/AGENTS.md`. Its own installer, `~/dot/bin/install_gemini.sh`, symlinks
 `plugin.json`, `hooks.json`, `hooks/agy_agent_guard.py`, `rules/*.md` (lean
 always-on `AGENTS.md` plus `trigger: model_decision` situational rules), and
-skills from `~/agent-skills/skills/gemini/` into
+skills from `~/agent-skills/skills/gemini` (linked to `codex`) into
 `~/.gemini/config/plugins/migrated-settings/` (plus `hwp-agent-edit` when its
 checkout is present on the host). Verify installed symlinks with
 `~/dot/bin/install_gemini.sh --check`. Host-local `~/.gemini/config/config.json`

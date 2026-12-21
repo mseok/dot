@@ -1,8 +1,10 @@
 # Antigravity (Gemini) guidance and plugin track
 
 Antigravity, Codex and Claude Code load their shared working agreement from
-`ai/codex/AGENTS.md`. Edit this source once for all three. Antigravity keeps
-its own plugin installer, hooks, skill selection and on-demand rules in `ai/gemini/`.
+`ai/codex/AGENTS.md` and share the canonical skill set through
+`~/agent-skills/skills/gemini -> codex`. Edit the guidance source once for all
+three; Antigravity keeps its own plugin installer, hooks and on-demand rules in
+`ai/gemini/`.
 
 ## Layout
 
@@ -36,7 +38,7 @@ On macOS `~/dot/install.sh` runs the installer for you after the Codex step
 use `brew upgrade --cask antigravity-cli` rather than `agy update`.
 
 The installer symlinks `plugin.json`, `hooks.json`, `hooks/agy_agent_guard.py`,
-`rules/*.md`, and every skill from `~/agent-skills/skills/gemini/` (plus
+`rules/*.md`, and every skill from `~/agent-skills/skills/gemini` (linked to `codex`, plus
 `hwp-agent-edit` from its checkout when present). Existing host-local
 `mcp_config.json` and `~/.gemini/config/config.json` are never modified unless
 explicitly requested (`--seed-mcp` only when `mcp_config.json` is absent;
