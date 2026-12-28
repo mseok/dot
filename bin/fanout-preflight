@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Print the one-line preflight for a subagent fan-out.
 
-It only informs. It never refuses a launch and always exits 0, whatever the quota says
-(user decision 2026-11-10: "한줄 안내만 하면될듯. 굳이 띄우지 않게는 하지마.").
+The preflight is advisory and exits 0 regardless of the reported quota.
 
   fanout-preflight --agents 8 --model claude-sonnet-5-5 --effort high [--chars 1800000] [--search-cap 0] [--output PATH]
 """

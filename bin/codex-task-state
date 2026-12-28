@@ -2,16 +2,16 @@
 """Read or replace a compact task handoff without copying conversation history.
 
 A write appends every entry it removes from a list field, and the goal or scope text it replaces,
-verbatim to <name>.history.jsonl beside the handoff before it replaces the handoff, so deleting a
-reversed decision never loses the user's words. Each completed check carries an ID prefix such as
+unchanged to <name>.history.jsonl beside the handoff, so a superseded decision remains retrievable.
+Each completed check carries an ID prefix such as
 `[k12] `, assigned in increasing order and never reused. Over the size budget the oldest checks move
 to the history, except the newest ten and every check that a decision, question, next action or other
 non-check field cites; a handoff still over budget is written anyway and the write names its largest
 fields. The handoff records its own path; read reports a copy when that path still holds a different
 file.
 
-The optional field `completion_criterion` holds the user's stopping test in the user's own words,
-with no added criterion. When it is set, the final reply says one of: met; not met, with the
+The optional field `completion_criterion` holds the requested stopping test, including its exact
+values and conditions. When it is set, the final reply says one of: met; not met, with the
 reason; or blocked, with the one user action that unblocks it. A handoff without the field reads
 and writes as before. Replacing the criterion archives the old text to the history.
 """
@@ -247,7 +247,7 @@ def write(target, history, before, expected):
                                                   and content['completion_criterion'].strip()):
         fail('completion_criterion must be the user\'s stopping test as non-empty text; omit the field when none was given')
     if derived_restriction(content):
-        fail('An invocation outcome is not authority for a standing constraint; retain current status or cite the explicit instruction verbatim')
+        fail('An invocation outcome is not authority for a standing constraint. Record the incident as current status and document any independently authorized scope separately.')
     earlier = history_rows(history)
     if isinstance(content.get('completed_checks'), list):
         previous = old.get('completed_checks') if isinstance(old.get('completed_checks'), list) else []

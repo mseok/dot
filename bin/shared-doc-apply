@@ -3,8 +3,8 @@
 
 Model-free and read-only: it reads an exported source archive (.zip) or folder and an approved
 change list, and writes only to standard output. It has no upload path and no network code; the
-edits themselves are made by the agent in the signed-in editor, one targeted replacement each
-(user decision 2026-11-10: never upload a source file over a live shared project).
+edits themselves are made by the agent in the signed-in editor, one targeted replacement each.
+Never upload a source file over a live shared project.
 
   shared-doc-apply hash EXPORT
   shared-doc-apply plan EXPORT CHANGES [--json]

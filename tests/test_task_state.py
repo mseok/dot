@@ -45,10 +45,10 @@ class TaskState(unittest.TestCase):
         return [json.loads(line) for line in self.history.read_text().splitlines()] if self.history.exists() else []
 
     def test_reversed_decision_moves_to_history_verbatim(self):
-        old = '2026-10-27 user: "임계값은 0.7로 고정"'
+        old = '2026-10-27 기준값은 0.7이다.'
         first = self.write({'goal': 'g', 'next_action': 'n', 'decisions': [old, 'keep']})
         self.assertEqual(first.returncode, 0, first.stderr)
-        second = self.write({'goal': 'g', 'next_action': 'n', 'decisions': ['keep', '2026-10-28 user: "0.8로 변경"']},
+        second = self.write({'goal': 'g', 'next_action': 'n', 'decisions': ['keep', '2026-10-28 기준값은 0.8이다.']},
                             json.loads(first.stdout)['sha256'])
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertNotIn(old, self.read()['state']['decisions'])
@@ -158,14 +158,14 @@ class TaskState(unittest.TestCase):
 
 
     def test_completion_criterion_round_trips_and_is_optional(self):
-        said = '사용자 기준: "표 3개가 모두 재계산되면 끝"'
-        first = self.write({'goal': 'g', 'next_action': 'n', 'completion_criterion': said})
+        criterion = '표 3개를 모두 재계산한다.'
+        first = self.write({'goal': 'g', 'next_action': 'n', 'completion_criterion': criterion})
         self.assertEqual(first.returncode, 0, first.stderr)
         state = self.read()
-        self.assertEqual(state['state']['completion_criterion'], said)
+        self.assertEqual(state['state']['completion_criterion'], criterion)
         again = self.write(state['state'], state['sha256'])
         self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertEqual(self.read()['state']['completion_criterion'], said)
+        self.assertEqual(self.read()['state']['completion_criterion'], criterion)
         self.assertFalse(self.history.exists())
 
     def test_handoff_without_criterion_is_unchanged_by_a_rewrite(self):
