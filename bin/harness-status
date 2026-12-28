@@ -9,6 +9,12 @@ Hosts, repositories and optional Funnel checks come from a host-local JSON confi
              {"name": "lab", "ssh": "lab-server", "research": true}],
    "github": ["mseok/dot", "mseok/agent-skills"]}
 
+A Funnel served by another tailscaled on the hub needs its own command, for example
+"tailscale": ["/path/to/tailscale", "--socket", "~/path/to/tailscaled.sock"].
+
+Without that file only this host is checked, so a new host needs no setup. Keep the full
+host list on one hub instead of copying it to every host.
+
 Prints one line per check (ok, warn, bad) and, with --html PATH, writes a status page.
 """
 
@@ -16,6 +22,7 @@ import argparse
 import html
 import json
 import os
+import socket
 import subprocess
 import sys
 from datetime import datetime
@@ -100,15 +107,17 @@ def run_probe(host):
 
 
 def funnel_check(spec):
-    status = json.loads(
-        subprocess.run(
-            ["tailscale", "serve", "status", "--json"],
+    command = spec.get("tailscale", ["tailscale"])
+    try:
+        done = subprocess.run(
+            [os.path.expanduser(part) for part in command] + ["serve", "status", "--json"],
             check=False,
             capture_output=True,
             text=True,
-        ).stdout
-        or "{}"
-    )
+        )
+    except FileNotFoundError:
+        return "bad", f"{command[0]} not found; Funnel not checked"
+    status = json.loads(done.stdout or "{}")
     port, target = str(spec["port"]), spec["target"]
     for name, web in (status.get("Web") or {}).items():
         if (
@@ -277,16 +286,27 @@ td{{border-bottom:1px solid var(--border,#ddd);padding:5px 6px;vertical-align:to
     Path(path).write_text(page, encoding="utf-8")
 
 
+def load_config(path):
+    """Read the host list; without a default config, check only this host."""
+    default = Path.home() / ".config/harness-status/config.json"
+    if path is None and not default.exists():
+        print(f"no {default}; checking this host only", file=sys.stderr)
+        research = (Path.home() / ".local/bin/obsidian-research").exists()
+        name = socket.gethostname().split(".")[0]
+        return {"hosts": [{"name": name, "ssh": None, "research": research}]}
+    return json.loads(Path(path or default).read_text(encoding="utf-8"))
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--config", default=os.path.expanduser("~/.config/harness-status/config.json")
+        "--config", help="Host list (default: ~/.config/harness-status/config.json)"
     )
     parser.add_argument("--html", help="Write a status page to this path")
     args = parser.parse_args()
-    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    config = load_config(args.config)
     facts = [(host, run_probe(host)) for host in config["hosts"]]
     shas = [f["agents"]["agents"] for _, f in facts if "agents" in f]
     majority = max(set(shas), key=shas.count) if shas else None

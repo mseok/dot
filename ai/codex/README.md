@@ -71,8 +71,7 @@ Completed checks carry IDs such as `[k12]`. Over a 12,000-byte budget the
 oldest checks move to the history, except the newest ten and those that another
 field cites; a handoff still over budget is saved with a warning. A handoff
 records its own path, so `read` reports a copy whose original still exists.
-Install the tool before the `thread-handoff` text that tells agents to delete
-reversed decisions. To roll back, restore the old tool with `path` added to the
+To roll back, restore the old tool with `path` added to the
 metadata keys it drops, so handoffs the new tool wrote stay writable.
 
 Earlier versions of the Coding guidelines in `AGENTS.md` were adapted
@@ -112,9 +111,7 @@ both only emit a system message and never block. Wire them in each host's
 host Ruff with a fixed rule selection on the Python files changed against
 `HEAD` (or `--base REF`) and reports only findings on changed lines, so
 existing code is not gated. The project's other Ruff settings still apply. The
-rule list at the top of the script is a matter of taste; edit it there. The
-`verification-before-completion` skill comes from obra/superpowers through
-`~/agent-skills`.
+rule list at the top of the script is a matter of taste; edit it there.
 
 For automatic checks in Claude Code and Codex, run `python3 ~/dot/bin/install_anti_slop_hooks.py` on the intended host. It preserves existing host-local hooks and adds a bounded Stop check. See [anti-slop hook behavior and verification](anti-slop.md) for scope, timeouts, trust and limitations.
 

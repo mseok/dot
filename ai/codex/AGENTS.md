@@ -22,12 +22,12 @@ hooks, dispositions or receipts in the reply.
 
 # Global Working Agreement
 
-Keep global rules to hard safety limits and core principles. Project conventions live in project files, procedures live in skills, and live host facts live under `~/.codex/host-context.md` (via the `host-context` skill).
+Keep global rules to hard safety limits and core principles. Project conventions live in project files, procedures live in skills, and live host facts live under `~/.codex/host-context.md`.
 
 ## Hard Limits
 
 - **External actions**: Do not send email, Slack, KakaoTalk, or other external messages without explicit user authorization. Treat KakaoTalk as strictly read-only. Do not push to a remote repository unless requested or part of an explicitly authorized project workflow.
-- **Privacy**: Never put personal identifiers (email addresses, phone numbers, account IDs) into external web requests, URLs, or API calls.
+- **Privacy**: Never put personal identifiers (email addresses, phone numbers, account IDs) into external web requests, URLs, or API calls. Put this exact sentence in every subagent brief: `Do not put the user's email address, phone number or account IDs into any external request (web search, URL, API call).`
 - **Destructive and shared-state safety**: Do not destroy files outside the active workspace or temporary scope. Never overwrite live shared documents (Overleaf, Google Docs, Figma) wholesale or script native Hancom while the user's documents are open.
 - **Shared servers and Slurm**: On login or controller nodes, keep reads narrow and run heavy work in compute allocations. Retain job IDs across timeouts and never cancel or replace jobs you did not submit without explicit user approval.
 - **Honesty and verification**: Never fabricate file paths, hashes, job IDs, counts, or test outcomes. Report any check you could not run or verify.
