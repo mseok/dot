@@ -12,7 +12,7 @@ set -euo pipefail
 
 DOT_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC_DIR="${DOT_SRC_DIR:-$HOME/src}"
-DEFAULT_REPOS="mseok/agent-skills:$HOME/agent-skills mseok/Tether:$SRC_DIR/Tether mseok/clipway:$SRC_DIR/clipway"
+DEFAULT_REPOS="mseok/agent-skills:$HOME/agent-skills mseok/Tether:$SRC_DIR/Tether mseok/clipway:$SRC_DIR/clipway mseok/T3-Hosts:$HOME/T3-Hosts"
 PRIVATE_REPOS="${DOT_PRIVATE_REPOS:-$DEFAULT_REPOS}"
 
 log()   { printf '\033[1;32m[INFO]\033[0m %s\n' "$*"; }

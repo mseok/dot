@@ -15,12 +15,14 @@ curl -fsSL https://raw.githubusercontent.com/mseok/dot/main/bootstrap.sh | bash 
 `--bootstrap` asks for the sudo password once and keeps it alive for the whole
 run. It stops only for the App Store sign-in and the GitHub browser login, then
 installs Homebrew and the `Brewfile`, clones the private repositories
-(`agent-skills`, `Tether`, `clipway`), links every config, applies the macOS
+(`agent-skills`, `Tether`, `clipway`, `T3-Hosts`), links every config, applies the macOS
 defaults, installs the Codex/Claude/Antigravity harness, sets up Xcode (license,
 first launch, Metal toolchain), and builds Clipway and Tether. It ends with the
 few steps macOS only allows by hand (Accessibility for AeroSpace, the Tailscale
 system extension, Raycast onboarding). Every step is idempotent: rerun it to
 finish whatever was interrupted. Details: `bin/bootstrap_macos.sh`.
+
+The macOS bootstrap clones `T3-Hosts` into `~/T3-Hosts` for the custom T3 Code frontend. It leaves existing checkouts alone. Building the frontend and enabling deployment are separate steps on the designated build Mac.
 
 ### An existing machine, or Linux/HPC
 
