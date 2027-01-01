@@ -11,7 +11,7 @@ Usage: ./install.sh [options]
 
 Options:
   --bootstrap           First-time macOS setup: one sudo prompt, App Store and
-                        GitHub sign-in, private repos, Xcode, Clipway and Tether.
+                        GitHub sign-in, private repos, Xcode and Clipway.
   --upgrade             Upgrade managed applications while installing.
   --install-homebrew    Install Homebrew if it is missing on macOS.
   --yes                 Non-interactive Homebrew install attempt on macOS.
@@ -125,16 +125,9 @@ else
   bash "$DOT_HOME/bin/install_codex.sh" ${codex_args[@]+"${codex_args[@]}"}
 fi
 
-# Antigravity's plugin/rules/skills track (macOS; the app comes from the Brewfile).
-if [[ "$(uname -s)" == "Darwin" && "${DOT_SKIP_GEMINI:-0}" != "1" ]]; then
+# Antigravity's T3-bridged rules, skills.json, and safety-hooks plugin.
+if [[ "${DOT_SKIP_GEMINI:-0}" != "1" ]] && [[ "$(uname -s)" == "Darwin" || -d "$HOME/.gemini/config" || -n "$(command -v agy 2>/dev/null || true)" ]]; then
   bash "$DOT_HOME/bin/install_gemini.sh"
-fi
-
-# Claude mirrors the Codex guidance and skills, so it runs after Codex.
-if [[ "${DOT_SKIP_CLAUDE:-0}" == "1" ]]; then
-  printf '\033[1;33m[WARN]\033[0m Skipping repository-managed Claude files.\n'
-else
-  bash "$DOT_HOME/bin/install_claude.sh"
 fi
 
 if [[ "${DOT_BOOTSTRAP:-0}" == "1" ]]; then

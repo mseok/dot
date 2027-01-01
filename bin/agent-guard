@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse guard for Claude Code and Codex.
+"""PreToolUse guard for Codex and Antigravity.
 
 `agent-guard login-scan` denies whole-filesystem or shared-root scans and archive extraction in a shell
 command that runs on a login or controller host, either on this host or through ssh.
@@ -9,26 +9,33 @@ network client that contains one of the user's identifiers.
 with force, stash (except list and show), checkout or restore over the whole tree, and switch with force.
 It reads the command text, also inside ssh, a shell -c or eval; a script or program that runs git is not seen,
 and a heredoc line that begins with one of these commands is denied like a command.
+`agent-guard spend` requires `spend-run` attribution for paid RunPod/OpenAI launches when `spend-run` is installed.
 
 Host-local configuration, one entry per line, `#` starts a comment; a missing file disables the check:
   ~/.config/agent-guard/login-hosts    ssh aliases or hostnames of login and controller hosts
   ~/.config/agent-guard/shared-roots   extra absolute paths that count as shared roots
   ~/.config/agent-guard/identifiers    the user's email addresses
+  ~/.config/agent-guard/spend-scripts  extra paid script names for check_spend
 The hook prints a deny decision only on a match. It does not catch its own errors: a crash shows as a
-hook error and both clients let the tool call through.
+hook error and clients let the tool call through.
 """
 import argparse
-from importlib.machinery import SourceFileLoader
-from importlib.util import module_from_spec, spec_from_loader
 from itertools import dropwhile, takewhile
 import json
+import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import socket
 import sys
 from urllib.parse import unquote
 
-CONFIG = Path.home() / '.config' / 'agent-guard'
+CONFIG = Path(os.environ.get('AGENT_GUARD_CONFIG') or Path.home() / '.config' / 'agent-guard')
+SHELL_TOOLS = {'Bash', 'exec', 'exec_command', 'shell', 'shell_command', 'local_shell', 'unified_exec', 'run_command'}
+WRAPPERS = {'env', 'command', 'time', 'nice', 'nohup', 'exec', 'builtin', 'sudo'}
+ASSIGNMENT = re.compile(r'^[A-Za-z_]\w*=')
+PUNCTUATION = set('();|&<>$')
 SEPARATORS = re.compile(r'\|\||&&|\$\(|[;|&\n`]')
 QUOTES = re.compile(r'''["'()]''')
 SSH_VALUE_OPTIONS = set('BbcDEeFIiJLlmOoPpQRSWw')
@@ -43,7 +50,7 @@ STREAM_FLAG = re.compile(r'-[A-Za-z0-9]*c[A-Za-z0-9]*|--stdout|--to-stdout')
 DECOMPRESSORS = {'gunzip', 'bunzip2', 'unxz', 'unzstd', 'unlzma'}
 COMPRESSORS = {'gzip', 'bzip2', 'xz', 'zstd', 'pigz', 'lzma'}
 UNZIP_LISTING = {'-l', '-v', '-t', '-Z', '-z'}
-SUBAGENT_TOOLS = {'Task', 'Agent', 'spawn_agent', 'send_input'}
+SUBAGENT_TOOLS = {'Task', 'Agent', 'spawn_agent', 'send_input', 'delegate_task', 't3_thread_send', 't3_thread_launch'}
 WEB_TOOLS = {'WebFetch', 'WebSearch', 'web_run', 'web_search'}
 MAX_DEPTH = 2
 RUNNERS = {'ssh', 'autossh', 'bash', 'sh', 'zsh', 'dash', 'ksh', 'eval', 'xargs', 'timeout', 'watch'}
@@ -55,7 +62,7 @@ SPEND_SAFE_PROGS = {
     'spend-run', 'spend-evidence', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'git',
     'cat', 'head', 'tail', 'less', 'ls', 'eza', 'sed', 'awk', 'echo', 'printf',
     'pytest', 'ruff', 'mypy', 'flake8', 'wc', 'diff', 'find', 'stat', 'file',
-    'anti-slop-py', 'black', 'isort', 'pyflakes', 'pylint', 'node', 'npm',
+    'black', 'isort', 'pyflakes', 'pylint', 'node', 'npm',
 }
 SPEND_SAFE_PY_MODULES = {'ruff', 'pytest', 'unittest', 'mypy', 'flake8', 'py_compile', 'ast', 'compileall', 'pip', 'venv'}
 SPEND_PAID_SCRIPTS = ('runpod_campaign', 'openai_extractor', 'run_stage_a_suite')
@@ -72,6 +79,10 @@ def entries(name):
     return [row for row in rows if row]
 
 
+def tool_leaf(tool_name):
+    return tool_name.rsplit('__', 1)[-1].lstrip('_')
+
+
 def command_text(tool_input):
     command = tool_input.get('command', tool_input.get('cmd', '')) if isinstance(tool_input, dict) else tool_input
     return ' '.join(command) if isinstance(command, list) else str(command)
@@ -82,6 +93,48 @@ def segments(command):
         tokens = QUOTES.sub(' ', part).split()
         if tokens:
             yield tokens
+
+
+def tokenize(command):
+    text = command.replace('\n', ' ; ').replace('`', ' ; ')
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        return list(lexer)
+    except ValueError:
+        return re.sub(r'''["'()]''', ' ', text).split()
+
+
+def shell_segments(command):
+    current = []
+    tokens = iter(tokenize(command))
+    for token in tokens:
+        punctuation = bool(token) and set(token) <= PUNCTUATION
+        if token == '$':
+            continue
+        if punctuation and token.endswith('(') or punctuation and not set(token) & set('<>'):
+            if current:
+                yield current
+            current = []
+        elif punctuation:
+            if current and current[-1].isdigit():
+                current.pop()
+            target = next(tokens, '')
+            if token == '<':
+                current.append(target)
+        else:
+            current.append(token)
+    if current:
+        yield current
+
+
+def strip_wrappers(tokens):
+    while tokens and (ASSIGNMENT.match(tokens[0]) or os.path.basename(tokens[0]) in WRAPPERS):
+        wrapper = os.path.basename(tokens[0])
+        tokens = tokens[1:]
+        while wrapper == 'env' and tokens and tokens[0].startswith('-'):
+            tokens = tokens[1:]
+    return tokens
 
 
 def program(token):
@@ -172,7 +225,7 @@ def check_login_scan(command, login_hosts, shared_roots, local_host):
     if finding is None:
         return None
     return (f'agent-guard blocked {finding} on login or controller host {", ".join(sorted(hosts))}. '
-            'AGENTS.md Server work allows only short, bounded metadata reads there. Use an explicit narrow '
+            'AGENTS.md (Hard Limits: Shared servers and Slurm) allows only short, bounded metadata reads there. Use an explicit narrow '
             f'path or a manifest, keep find at -maxdepth {MAX_DEPTH} or less, or put the work in a Slurm job '
             'script file and submit it. If the user asked for this exact command, tell them it was blocked '
             'and let them run it themselves.')
@@ -184,8 +237,8 @@ def mask(value):
 
 
 def check_identifiers(tool_name, tool_input, identifiers):
-    leaf = tool_name.rsplit('__', 1)[-1].lstrip('_')
-    if tool_name == 'Bash':
+    leaf = tool_leaf(tool_name)
+    if leaf in SHELL_TOOLS:
         text = command_text(tool_input)
         if not NETWORK.search(text):
             return None
@@ -206,18 +259,12 @@ def check_identifiers(tool_name, tool_input, identifiers):
             'asked for it, tell them it was blocked and let them run it themselves.')
 
 
-def read_guard():
-    """The sibling read-guard script as a module, so that its quote-aware shell splitting is reused here."""
-    loader = SourceFileLoader('read_guard', str(Path(__file__).resolve().with_name('read-guard')))
-    module = module_from_spec(spec_from_loader(loader.name, loader))
-    loader.exec_module(module)
-    return module
-
-
-def git_calls(command, shell):
+def git_calls(command, shell=None):
     """Yield the arguments of every git invocation in a shell command, also inside ssh, a shell -c or eval."""
-    for tokens in shell.segments(command):
-        tokens = shell.strip_wrappers(list(dropwhile(SHELL_KEYWORDS.__contains__, tokens)))
+    seg_fn = shell.segments if shell is not None else shell_segments
+    strip_fn = shell.strip_wrappers if shell is not None else strip_wrappers
+    for tokens in seg_fn(command):
+        tokens = strip_fn(list(dropwhile(SHELL_KEYWORDS.__contains__, tokens)))
         names = [program(token) for token in tokens]
         if names[:1] == ['git']:
             yield tokens[1:]
@@ -253,24 +300,30 @@ def destructive(args):
     return None
 
 
-def check_git(command, shell):
+def check_git(command, shell=None):
     kind = next(filter(None, map(destructive, git_calls(command, shell))), None)
     if kind is None:
         return None
     return (f'agent-guard blocked git {kind}: it discards uncommitted or untracked work that Git cannot bring '
-            'back (AGENTS.md, Environment and tools). Keep your own state with a commit of the files you '
+            'back (AGENTS.md, Hard Limits). Keep your own state with a commit of the files you '
             'changed, by path, and undo your own edit by naming that file. If the user asked for this exact '
             'command, tell them it was blocked and let them run it themselves.')
 
 
-def _spend_finding(command, shell):
+def spend_run_available():
+    return bool(shutil.which('spend-run') or (Path.home() / '.local' / 'bin' / 'spend-run').is_file())
+
+
+def _spend_finding(command, shell=None):
     """Return a short label when a shell command launches paid RunPod/OpenAI work without spend-run."""
+    seg_fn = shell.segments if shell is not None else shell_segments
+    strip_fn = shell.strip_wrappers if shell is not None else strip_wrappers
     extra_scripts = tuple(entries('spend-scripts'))
     paid_scripts = SPEND_PAID_SCRIPTS + extra_scripts
-    for raw_tokens in shell.segments(command):
+    for raw_tokens in seg_fn(command):
         if any(tok.startswith('SPEND_SESSION_ID=') for tok in raw_tokens):
             continue
-        tokens = shell.strip_wrappers(list(dropwhile(SHELL_KEYWORDS.__contains__, raw_tokens)))
+        tokens = strip_fn(list(dropwhile(SHELL_KEYWORDS.__contains__, raw_tokens)))
         if not tokens:
             continue
         prog = program(tokens[0])
@@ -341,7 +394,9 @@ def _spend_finding(command, shell):
     return None
 
 
-def check_spend(command, shell):
+def check_spend(command, shell=None):
+    if not spend_run_available():
+        return None
     finding = _spend_finding(command, shell)
     if finding is None:
         return None
@@ -354,9 +409,8 @@ def check_spend(command, shell):
 
 def check_pre_tool(tool_name, tool_input):
     """Run all applicable PreToolUse checks in one process."""
-    leaf = tool_name.rsplit('__', 1)[-1]
-    shell = read_guard()
-    if leaf in shell.SHELL_TOOLS:
+    leaf = tool_leaf(tool_name)
+    if leaf in SHELL_TOOLS:
         cmd = command_text(tool_input)
         login_hosts = {entry.lower() for entry in entries('login-hosts')}
         shared_roots = [entry.rstrip('/') for entry in entries('shared-roots')]
@@ -366,10 +420,10 @@ def check_pre_tool(tool_name, tool_input):
         reason = check_identifiers(tool_name, tool_input, entries('identifiers'))
         if reason:
             return reason
-        reason = check_git(cmd, shell)
+        reason = check_git(cmd)
         if reason:
             return reason
-        return check_spend(cmd, shell)
+        return check_spend(cmd)
     return check_identifiers(tool_name, tool_input, entries('identifiers'))
 
 
@@ -397,20 +451,18 @@ def main():
     reason = None
     if rule == 'pre-tool':
         reason = check_pre_tool(tool_name, tool_input)
-    elif rule == 'login-scan' and tool_name == 'Bash':
+    elif rule == 'login-scan' and tool_leaf(tool_name) in SHELL_TOOLS:
         login_hosts = {entry.lower() for entry in entries('login-hosts')}
         shared_roots = [entry.rstrip('/') for entry in entries('shared-roots')]
         reason = check_login_scan(command_text(tool_input), login_hosts, shared_roots, socket.gethostname())
     elif rule == 'identifiers':
         reason = check_identifiers(tool_name, tool_input, entries('identifiers'))
     elif rule == 'git':
-        shell = read_guard()
-        if tool_name.rsplit('__', 1)[-1] in shell.SHELL_TOOLS:
-            reason = check_git(command_text(tool_input), shell)
+        if tool_leaf(tool_name) in SHELL_TOOLS:
+            reason = check_git(command_text(tool_input))
     elif rule == 'spend':
-        shell = read_guard()
-        if tool_name.rsplit('__', 1)[-1] in shell.SHELL_TOOLS:
-            reason = check_spend(command_text(tool_input), shell)
+        if tool_leaf(tool_name) in SHELL_TOOLS:
+            reason = check_spend(command_text(tool_input))
     if reason:
         print(json.dumps(deny(reason)))
 

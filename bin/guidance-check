@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """SessionStart hook: report instruction-source drift once per session.
 
-Checks that ~/.codex/AGENTS.md and ~/.claude/CLAUDE.md are symlinks to the dot checkout's
-AGENTS.md, that ~/.gemini/config/plugins/migrated-settings/rules/AGENTS.md (when that plugin
-directory exists) resolves to the same shared AGENTS.md, that no ~/.codex/AGENTS.override.md
-shadows the common file, and that a task-state file exists in the working tree (printing its
-goal and next action, and noting a copy of another handoff or a file over codex-task-state's
-size budget; the optional completion_criterion is printed when set). Prints a
-systemMessage only when something needs attention; never blocks.
+Checks that ~/.codex/AGENTS.md is a symlink to the dot checkout's AGENTS.md,
+that ~/.gemini/config/rules/AGENTS.md (when ~/.gemini/config exists) resolves
+to the same shared AGENTS.md, that no ~/.codex/AGENTS.override.md shadows the
+common file, and that a task-state file exists in the working tree (printing its
+goal and next action, and noting a copy of another handoff or a file over
+codex-task-state's size budget; the optional completion_criterion is printed when
+set). Prints a systemMessage only when something needs attention; never blocks.
 """
 import json
 import os
@@ -28,14 +28,14 @@ def main():
         except ValueError:
             payload = {}
     notes = []
-    for link in (os.path.join(HOME, ".codex", "AGENTS.md"), os.path.join(HOME, ".claude", "CLAUDE.md")):
-        if not os.path.islink(link):
-            notes.append(f"{link} is not a symlink to the dot checkout")
-        elif os.path.realpath(link) != os.path.realpath(SOURCE):
-            notes.append(f"{link} -> {os.readlink(link)} (expected {SOURCE})")
-    gemini_plugin = os.path.join(HOME, ".gemini", "config", "plugins", "migrated-settings")
-    if os.path.isdir(gemini_plugin):
-        gemini_link = os.path.join(gemini_plugin, "rules", "AGENTS.md")
+    codex_link = os.path.join(HOME, ".codex", "AGENTS.md")
+    if not os.path.islink(codex_link):
+        notes.append(f"{codex_link} is not a symlink to the dot checkout")
+    elif os.path.realpath(codex_link) != os.path.realpath(SOURCE):
+        notes.append(f"{codex_link} -> {os.readlink(codex_link)} (expected {SOURCE})")
+    gemini_config = os.path.join(HOME, ".gemini", "config")
+    if os.path.isdir(gemini_config):
+        gemini_link = os.path.join(gemini_config, "rules", "AGENTS.md")
         if not os.path.islink(gemini_link):
             notes.append(f"{gemini_link} is not a symlink to the dot checkout")
         elif os.path.realpath(gemini_link) != os.path.realpath(SOURCE):

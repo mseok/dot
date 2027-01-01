@@ -30,13 +30,13 @@ brew "zoxide"
 brew "bat"
 brew "lazygit"
 brew "uv"
-brew "ruff"    # required by bin/anti-slop-py and its hook installer
+brew "ruff"    # Python linter and formatter
 brew "pixi"
 brew "node"
 brew "python@3.11"
 brew "herdr"
 brew "mas"
-brew "rustup"  # Rust toolchain (Tether build)
+brew "rustup"  # Rust toolchain
 brew "FelixKratz/formulae/sketchybar", trusted: true
 brew "FelixKratz/formulae/borders", trusted: true
 
@@ -54,4 +54,4 @@ cask "font-sketchybar-app-font"
 
 # Mac App Store (requires signing in to the App Store app first)
 mas "KakaoTalk", id: 869223134
-mas "Xcode", id: 497799835  # full toolchain (Metal compiler for Tether)
+mas "Xcode", id: 497799835  # full macOS development toolchain

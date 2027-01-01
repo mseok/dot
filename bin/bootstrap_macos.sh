@@ -2,7 +2,7 @@
 # Interactive first-time steps around the normal macOS install (install.sh --bootstrap).
 #
 #   bootstrap_macos.sh pre    App Store sign-in, Homebrew, GitHub login, private repo clones
-#   bootstrap_macos.sh post   Xcode setup, Rust toolchain, Clipway, Tether, manual checklist
+#   bootstrap_macos.sh post   Xcode setup, Rust toolchain, Clipway, manual checklist
 #
 # install.sh asks for the sudo password once and keeps it fresh while both phases
 # run. Every step is idempotent, so a rerun only does what is still missing.
@@ -12,7 +12,7 @@ set -euo pipefail
 
 DOT_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC_DIR="${DOT_SRC_DIR:-$HOME/src}"
-DEFAULT_REPOS="mseok/agent-skills:$HOME/agent-skills mseok/Tether:$SRC_DIR/Tether mseok/clipway:$SRC_DIR/clipway mseok/T3-Hosts:$HOME/T3-Hosts"
+DEFAULT_REPOS="mseok/agent-skills:$HOME/agent-skills mseok/clipway:$SRC_DIR/clipway mseok/T3-Hosts:$HOME/T3-Hosts"
 PRIVATE_REPOS="${DOT_PRIVATE_REPOS:-$DEFAULT_REPOS}"
 
 log()   { printf '\033[1;32m[INFO]\033[0m %s\n' "$*"; }
@@ -142,23 +142,6 @@ install_clipway() {
   bash "$repo/install-mac.sh" || warn "Clipway install failed"
 }
 
-install_tether() {
-  local repo="$SRC_DIR/Tether"
-  [[ -x "$repo/scripts/build-mac.sh" ]] || return 0
-  if ! xcrun -f metal >/dev/null 2>&1; then
-    warn "Skipping Tether: it needs Xcode's Metal compiler (install Xcode, rerun --bootstrap)"
-    return 0
-  fi
-  log "Building and installing Tether (app + gateway service)..."
-  (
-    cd "$repo"
-    (cd web && npm ci --no-audit --no-fund >/dev/null)
-    ./scripts/build-mac.sh
-    ./scripts/install-mac.sh
-    ./scripts/service.sh install
-  ) || warn "Tether build/install failed; see the output above"
-}
-
 print_checklist() {
   cat <<'EOF'
 
@@ -168,8 +151,7 @@ Bootstrap finished. macOS only allows these by hand:
      (then quit and reopen it).
   2. Open Tailscale: approve its system extension and log in.
   3. Open Raycast once and finish onboarding (cmd-space is preset).
-  4. Open Tether once and allow its launcher's permissions.
-  5. Log out and back in (key repeat, menu bar), then: tmux → Ctrl+b Shift+I.
+  4. Log out and back in (key repeat, menu bar), then: tmux → Ctrl+b Shift+I.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 EOF
 }
@@ -180,7 +162,6 @@ post() {
   setup_xcode
   setup_rust
   install_clipway
-  install_tether
   print_checklist
 }
 

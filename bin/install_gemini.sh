@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
-# Install the repository-managed Antigravity (Gemini) plugin surface without
-# touching ~/.gemini/config/config.json or host-local credentials.
+# Install the repository-managed Antigravity (Gemini) rules, skills manifest,
+# and safety-hooks plugin without touching ~/.gemini/config/config.json or
+# host-local credentials/MCP settings.
 #
-# Managed by this script (inside $GEMINI_CONFIG_DIR/plugins/$PLUGIN_DIR):
-#   plugin.json                  -> $DOT_HOME/ai/gemini/plugin.json
-#   hooks.json                   -> $DOT_HOME/ai/gemini/hooks.json
-#   hooks/agy_agent_guard.py     -> $DOT_HOME/ai/gemini/hooks/agy_agent_guard.py
-#   rules/*.md                   -> $DOT_HOME/ai/gemini/rules/*.md
-#   skills/<name>                -> $AGENT_SKILLS_HOME/skills/gemini/<name>
-#   skills/hwp-agent-edit        -> $HWP_CHECKOUT/skills/hwp-agent-edit (when present)
+# T3 Code bridges ~/.gemini/{AGENTS.md,GEMINI.md,config/rules,config/skills,config/skills.json}
+# into its isolated --gemini-dir profile (NOT config/plugins/). Placing rules in
+# $GEMINI_CONFIG_DIR/rules/ and skills in $GEMINI_CONFIG_DIR/skills.json ensures
+# 100% loading in both T3 Code Antigravity ACP and standalone `agy` CLI with zero
+# double-loading, while keeping plugins/migrated-settings clean for standalone hooks.
+#
+# Managed by this script (inside $GEMINI_CONFIG_DIR):
+#   rules/AGENTS.md                                  -> $DOT_HOME/ai/codex/AGENTS.md
+#   rules/<other>.md                                 -> $DOT_HOME/ai/gemini/rules/<other>.md
+#   skills.json                                      -> entries for $AGENT_SKILLS_HOME/skills/gemini
+#                                                       (+ $HWP_CHECKOUT/skills [hwp-agent-edit] when present)
+#   plugins/$PLUGIN_DIR/plugin.json                  -> $DOT_HOME/ai/gemini/plugin.json
+#   plugins/$PLUGIN_DIR/hooks.json                   -> $DOT_HOME/ai/gemini/hooks.json
+#   plugins/$PLUGIN_DIR/hooks/agy_agent_guard.py     -> $DOT_HOME/ai/gemini/hooks/agy_agent_guard.py
 #
 # Deliberately not managed here:
 #   $GEMINI_CONFIG_DIR/config.json (NEVER read or modified), authentication,
-#   projects/*.json, other plugins (e.g. science), and existing host-local
-#   mcp_config.json (unless absent and --seed-mcp is passed).
+#   projects/*.json, other plugins, and MCP servers (managed in T3 Code).
 
 set -euo pipefail
 
@@ -21,12 +28,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOT_HOME="$(cd "$SCRIPT_DIR/.." && pwd)"
 AGENT_SKILLS_HOME="${AGENT_SKILLS_HOME:-$HOME/agent-skills}"
 GEMINI_CONFIG_DIR="${GEMINI_CONFIG_DIR:-$HOME/.gemini/config}"
-HWP_CHECKOUT="${HWP_CHECKOUT:-/Volumes/ExternalSSD/inbox/hwp-local-editor}"
+HWP_CHECKOUT="${HWP_CHECKOUT:-}"
 PLUGIN_DIR="migrated-settings"
 RESTORE_DIR=""
 GUIDANCE_ONLY=0
-SEED_MCP=0
-DISABLE_DEAD_ORCA=0
 DRY_RUN=0
 CHECK_MODE=0
 
@@ -42,13 +47,13 @@ Options:
   --gemini-config-dir PATH   Target Antigravity config root (default: ~/.gemini/config).
   --dot-home PATH            Source dot checkout root (default: parent of script dir).
   --agent-skills-home PATH   Source agent-skills root (default: ~/agent-skills).
-  --hwp-checkout PATH        hwp-local-editor checkout (default: /Volumes/ExternalSSD/inbox/hwp-local-editor).
-  --plugin-dir NAME          Plugin install directory name (default: migrated-settings).
+  --hwp-checkout PATH        hwp-local-editor checkout (default: auto-detect ~/src/hwp-local-editor
+                             then /Volumes/ExternalSSD/inbox/hwp-local-editor).
+  --plugin-dir NAME          Hooks plugin directory name (default: migrated-settings).
   --restore-dir PATH         Directory where replaced non-symlink files are moved.
-  --guidance-only            Link plugin.json, hooks, and rules/*.md without changing skills.
-  --seed-mcp                 Copy mcp_config.template.json if plugin mcp_config.json is absent.
-  --disable-dead-orca-hook   Set enabled=false on orca-status in global hooks.json if ~/.orca hook is missing.
-  --check                    Verify installed plugin symlinks and exit 0 (ok) or 1 (mismatch/broken).
+  --guidance-only            Install rules and hooks plugin without changing skills.json.
+  --check                    Verify installed rules, skills.json, and hooks plugin symlinks;
+                             exit 0 (ok) or 1 (mismatch/broken).
   --dry-run                  Print planned actions without writing files.
   -h, --help                 Show this help.
 
@@ -85,12 +90,6 @@ while (( $# > 0 )); do
     --guidance-only)
       GUIDANCE_ONLY=1
       ;;
-    --seed-mcp)
-      SEED_MCP=1
-      ;;
-    --disable-dead-orca-hook)
-      DISABLE_DEAD_ORCA=1
-      ;;
     --check)
       CHECK_MODE=1
       ;;
@@ -116,7 +115,7 @@ if (( CHECK_MODE == 1 && DRY_RUN == 1 )); then
 fi
 
 export DOT_HOME AGENT_SKILLS_HOME GEMINI_CONFIG_DIR HWP_CHECKOUT PLUGIN_DIR RESTORE_DIR
-export GUIDANCE_ONLY SEED_MCP DISABLE_DEAD_ORCA DRY_RUN CHECK_MODE
+export GUIDANCE_ONLY DRY_RUN CHECK_MODE
 
 python3 - <<'PY'
 from __future__ import annotations
@@ -128,14 +127,12 @@ from pathlib import Path
 import shutil
 import sys
 
-dot_home = Path(os.environ["DOT_HOME"]).resolve()
-skills_home = Path(os.environ["AGENT_SKILLS_HOME"]).resolve()
-config_dir = Path(os.environ["GEMINI_CONFIG_DIR"])
-hwp_checkout = Path(os.environ["HWP_CHECKOUT"])
+dot_home = Path(os.environ["DOT_HOME"]).expanduser().resolve()
+skills_home = Path(os.environ["AGENT_SKILLS_HOME"]).expanduser().resolve()
+config_dir = Path(os.environ["GEMINI_CONFIG_DIR"]).expanduser()
+hwp_raw = os.environ.get("HWP_CHECKOUT", "").strip()
 plugin_name = os.environ["PLUGIN_DIR"]
 guidance_only = os.environ["GUIDANCE_ONLY"] == "1"
-seed_mcp = os.environ["SEED_MCP"] == "1"
-disable_orca = os.environ["DISABLE_DEAD_ORCA"] == "1"
 dry_run = os.environ["DRY_RUN"] == "1"
 check_mode = os.environ["CHECK_MODE"] == "1"
 
@@ -151,34 +148,85 @@ gemini_src = dot_home / "ai" / "gemini"
 if not (gemini_src / "plugin.json").is_file() or not (gemini_src / "rules" / "AGENTS.md").is_file():
     sys.stderr.write(f"[ERR ] Missing Gemini source bundle under {gemini_src}\n")
     raise SystemExit(1)
-shared_guidance = dot_home / "ai" / "codex" / "AGENTS.md"
-if (gemini_src / "rules" / "AGENTS.md").resolve() != shared_guidance.resolve():
+shared_guidance = (dot_home / "ai" / "codex" / "AGENTS.md").resolve()
+if (gemini_src / "rules" / "AGENTS.md").resolve() != shared_guidance:
     sys.stderr.write(f"[ERR ] Gemini rules/AGENTS.md must link to {shared_guidance}\n")
     raise SystemExit(1)
+
+
+def detect_hwp_checkout(explicit: str) -> Path | None:
+    if explicit:
+        candidate = Path(explicit).expanduser()
+        return candidate.resolve() if (candidate / "skills" / "hwp-agent-edit" / "SKILL.md").is_file() else None
+    for candidate in (
+        Path.home() / "src" / "hwp-local-editor",
+        Path("/Volumes/ExternalSSD/inbox/hwp-local-editor"),
+    ):
+        if (candidate / "skills" / "hwp-agent-edit" / "SKILL.md").is_file():
+            return candidate.resolve()
+    return None
+
+
+hwp_checkout = detect_hwp_checkout(hwp_raw)
 
 config_json = config_dir / "config.json"
 config_json_stat = (config_json.stat().st_mtime_ns, config_json.stat().st_size) if config_json.exists() else None
 
+rules_dst = config_dir / "rules"
+skills_json_dst = config_dir / "skills.json"
 plugin_root = config_dir / "plugins" / plugin_name
-rules_dst = plugin_root / "rules"
-skills_dst = plugin_root / "skills"
-managed_rules = sorted((gemini_src / "rules").glob("*.md"))
-managed_rule_names = {p.name for p in managed_rules}
+plugin_rules_dst = plugin_root / "rules"
+plugin_skills_dst = plugin_root / "skills"
 
-desired_skills: dict[str, Path] = {}
+managed_rules: dict[str, Path] = {}
+for rule_path in sorted((gemini_src / "rules").glob("*.md")):
+    # Link AGENTS.md directly to canonical ai/codex/AGENTS.md so realpath & readlink are clear.
+    managed_rules[rule_path.name] = shared_guidance if rule_path.name == "AGENTS.md" else rule_path.resolve()
+
+desired_skills_manifest: dict[str, list[dict[str, object]]] = {"entries": []}
+desired_skill_count = 0
 if not guidance_only:
     gemini_skills_src = skills_home / "skills" / "gemini"
     if not gemini_skills_src.is_dir():
         sys.stderr.write(f"[ERR ] Missing Gemini skills directory: {gemini_skills_src}\n")
         raise SystemExit(1)
-    for entry in sorted(gemini_skills_src.iterdir()):
-        if entry.name.startswith("."):
-            continue
-        if (entry / "SKILL.md").is_file():
-            desired_skills[entry.name] = entry
-    hwp_skill = hwp_checkout / "skills" / "hwp-agent-edit"
-    if (hwp_skill / "SKILL.md").is_file():
-        desired_skills["hwp-agent-edit"] = hwp_skill
+    skill_names = [
+        entry.name
+        for entry in sorted(gemini_skills_src.iterdir())
+        if not entry.name.startswith(".") and (entry / "SKILL.md").is_file()
+    ]
+    desired_skill_count = len(skill_names)
+    desired_skills_manifest["entries"].append({"path": str(gemini_skills_src)})
+    if hwp_checkout is not None:
+        desired_skills_manifest["entries"].append(
+            {"path": str(hwp_checkout / "skills"), "include_only": ["hwp-agent-edit"]}
+        )
+        desired_skill_count += 1
+
+desired_skills_json_text = json.dumps(desired_skills_manifest, ensure_ascii=False, indent=2) + "\n"
+
+
+def is_managed_rule_link(path: Path) -> bool:
+    if not path.is_symlink():
+        return False
+    target = os.readlink(path)
+    return (
+        not path.exists()
+        or "/ai/gemini/rules/" in target
+        or target.endswith("/ai/codex/AGENTS.md")
+    )
+
+
+def is_managed_skill_link(path: Path) -> bool:
+    if not path.is_symlink():
+        return False
+    target = os.readlink(path)
+    return (
+        not path.exists()
+        or "/agent-skills/skills/" in target
+        or target.endswith("/skills/hwp-agent-edit")
+    )
+
 
 if check_mode:
     problems: list[str] = []
@@ -194,34 +242,72 @@ if check_mode:
         if target != str(expected_src) and os.path.realpath(dst) != os.path.realpath(expected_src):
             problems.append(f"{dst}: points to {target} (expected {expected_src})")
 
-    verify_link(gemini_src / "plugin.json", plugin_root / "plugin.json")
-    verify_link(gemini_src / "hooks.json", plugin_root / "hooks.json")
-    verify_link(gemini_src / "hooks" / "agy_agent_guard.py", plugin_root / "hooks" / "agy_agent_guard.py")
-    for rule_src in managed_rules:
-        verify_link(rule_src, rules_dst / rule_src.name)
+    # 1. T3-bridged global rules
+    for name, rule_src in sorted(managed_rules.items()):
+        verify_link(rule_src, rules_dst / name)
     for retired in ("agents-part1.md", "agents-part2.md"):
         retired_path = rules_dst / retired
         if retired_path.exists() or retired_path.is_symlink():
             problems.append(f"{retired_path}: obsolete split rule still present")
 
+    # 2. T3-bridged global skills.json
     if not guidance_only:
-        for name, src in sorted(desired_skills.items()):
-            verify_link(src, skills_dst / name)
-            if (skills_dst / name).exists() and not (skills_dst / name / "SKILL.md").is_file():
-                problems.append(f"{skills_dst / name}: missing SKILL.md")
-        if (skills_dst / "bio-safe-reading").exists() or (skills_dst / "bio-safe-reading").is_symlink():
-            problems.append(f"{skills_dst / 'bio-safe-reading'}: excluded skill still present")
-        if "hwp-agent-edit" not in desired_skills and (
-            (skills_dst / "hwp-agent-edit").exists() or (skills_dst / "hwp-agent-edit").is_symlink()
-        ):
-            problems.append(f"{skills_dst / 'hwp-agent-edit'}: stale link present without checkout")
+        if not skills_json_dst.is_file():
+            problems.append(f"{skills_json_dst}: missing skills.json")
+        else:
+            try:
+                actual_manifest = json.loads(skills_json_dst.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                problems.append(f"{skills_json_dst}: invalid JSON ({exc})")
+            else:
+                if actual_manifest != desired_skills_manifest:
+                    problems.append(
+                        f"{skills_json_dst}: entries mismatch (expected {desired_skills_manifest['entries']})"
+                    )
+                else:
+                    for entry in actual_manifest.get("entries", []):
+                        entry_path = Path(entry["path"])
+                        if not entry_path.is_dir():
+                            problems.append(f"{skills_json_dst}: entry path missing: {entry_path}")
+                            continue
+                        include_only = entry.get("include_only")
+                        if include_only:
+                            for skill_name in include_only:
+                                if not (entry_path / skill_name / "SKILL.md").is_file():
+                                    problems.append(
+                                        f"{skills_json_dst}: included skill missing SKILL.md: {entry_path / skill_name}"
+                                    )
+                        else:
+                            found_any = any(
+                                (child / "SKILL.md").is_file()
+                                for child in entry_path.iterdir()
+                                if not child.name.startswith(".")
+                            )
+                            if not found_any:
+                                problems.append(f"{skills_json_dst}: no skills found under {entry_path}")
 
-    if plugin_root.is_dir():
-        for entry in sorted(plugin_root.rglob("*")):
-            if entry.is_symlink() and not entry.exists():
-                msg = f"{entry}: broken symlink (-> {os.readlink(entry)})"
-                if msg not in problems:
-                    problems.append(msg)
+    # 3. Clean hooks-only plugin for standalone `agy` CLI
+    verify_link(gemini_src / "plugin.json", plugin_root / "plugin.json")
+    verify_link(gemini_src / "hooks.json", plugin_root / "hooks.json")
+    verify_link(gemini_src / "hooks" / "agy_agent_guard.py", plugin_root / "hooks" / "agy_agent_guard.py")
+
+    if plugin_rules_dst.is_dir():
+        for entry in sorted(plugin_rules_dst.iterdir()):
+            if entry.name in {"agents-part1.md", "agents-part2.md"} or is_managed_rule_link(entry):
+                problems.append(f"{entry}: duplicate plugin rule symlink should live only under {rules_dst}")
+
+    if not guidance_only and plugin_skills_dst.is_dir():
+        for entry in sorted(plugin_skills_dst.iterdir()):
+            if is_managed_skill_link(entry):
+                problems.append(f"{entry}: duplicate plugin skill symlink should live only in {skills_json_dst}")
+
+    for scan_root in (rules_dst, plugin_root):
+        if scan_root.is_dir():
+            for entry in sorted(scan_root.rglob("*")):
+                if entry.is_symlink() and not entry.exists():
+                    msg = f"{entry}: broken symlink (-> {os.readlink(entry)})"
+                    if msg not in problems:
+                        problems.append(msg)
 
     after_stat = (config_json.stat().st_mtime_ns, config_json.stat().st_size) if config_json.exists() else None
     if config_json_stat != after_stat:
@@ -232,8 +318,11 @@ if check_mode:
             sys.stderr.write(f"[FAIL] {item}\n")
         raise SystemExit(1)
 
-    skill_note = "skipped (--guidance-only)" if guidance_only else f"{len(desired_skills)} skills"
-    print(f"[OK  ] Gemini plugin verified: {plugin_root} ({len(managed_rules)} rules, {skill_note}, 0 broken symlinks)")
+    skill_note = "skipped (--guidance-only)" if guidance_only else f"{desired_skill_count} skills"
+    print(
+        f"[OK  ] Antigravity config verified: {config_dir} "
+        f"({len(managed_rules)} rules, {skill_note}, hooks plugin ok, 0 broken symlinks)"
+    )
     raise SystemExit(0)
 
 actions: list[dict[str, str]] = []
@@ -283,97 +372,94 @@ def ensure_link(src: Path, dst: Path) -> None:
     record("create_link", dst, f"-> {src}")
 
 
-# 1. Core plugin files and hooks
+def remove_if_empty(directory: Path) -> None:
+    if not directory.is_dir() or directory.is_symlink():
+        return
+    if any(directory.iterdir()):
+        return
+    if dry_run:
+        record("rmdir_empty", directory, "now empty")
+    else:
+        directory.rmdir()
+        record("rmdir_empty", directory, "now empty")
+
+
+# 1. T3-bridged global rules under $GEMINI_CONFIG_DIR/rules/
+if rules_dst.is_dir():
+    for existing in sorted(rules_dst.iterdir()):
+        is_retired_split = existing.name in {"agents-part1.md", "agents-part2.md"}
+        if existing.name not in managed_rules and (is_retired_split or is_managed_rule_link(existing)):
+            if existing.is_symlink():
+                target = os.readlink(existing)
+                if not dry_run:
+                    existing.unlink()
+                record("unlink_obsolete_rule", existing, target)
+            else:
+                stash_existing(existing)
+for name, rule_src in sorted(managed_rules.items()):
+    ensure_link(rule_src, rules_dst / name)
+
+# 2. T3-bridged global skills manifest ($GEMINI_CONFIG_DIR/skills.json)
+if not guidance_only:
+    if skills_json_dst.is_symlink():
+        target = os.readlink(skills_json_dst)
+        if not dry_run:
+            skills_json_dst.unlink()
+        record("unlink_skills_json_link", skills_json_dst, f"was -> {target}")
+    existing_text = skills_json_dst.read_text(encoding="utf-8") if skills_json_dst.is_file() else None
+    if existing_text == desired_skills_json_text:
+        record("keep_file", skills_json_dst, f"{desired_skill_count} skills configured")
+    else:
+        if existing_text is not None:
+            stash_existing(skills_json_dst)
+        if dry_run:
+            record("write_skills_json", skills_json_dst, f"{len(desired_skills_manifest['entries'])} entries")
+        else:
+            skills_json_dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = skills_json_dst.with_name(".skills.json.tmp")
+            tmp_path.write_text(desired_skills_json_text, encoding="utf-8")
+            os.replace(tmp_path, skills_json_dst)
+            record("write_skills_json", skills_json_dst, f"{len(desired_skills_manifest['entries'])} entries")
+
+# 3. Clean hooks-only plugin ($GEMINI_CONFIG_DIR/plugins/$PLUGIN_DIR) for standalone `agy` CLI
 ensure_link(gemini_src / "plugin.json", plugin_root / "plugin.json")
 ensure_link(gemini_src / "hooks.json", plugin_root / "hooks.json")
 ensure_link(gemini_src / "hooks" / "agy_agent_guard.py", plugin_root / "hooks" / "agy_agent_guard.py")
 
-# 2. Rules: link managed rules and archive retired split copies (agents-part1.md, agents-part2.md)
-if rules_dst.is_dir():
-    for existing in sorted(rules_dst.iterdir()):
-        is_retired_split = existing.name in {"agents-part1.md", "agents-part2.md"}
-        is_stale_link = existing.is_symlink() and (
-            not existing.exists() or "/ai/gemini/rules/" in os.readlink(existing)
-        )
-        if existing.name not in managed_rule_names and (is_retired_split or is_stale_link):
+if plugin_rules_dst.is_dir():
+    for existing in sorted(plugin_rules_dst.iterdir()):
+        if existing.name in {"agents-part1.md", "agents-part2.md"} or is_managed_rule_link(existing):
             if existing.is_symlink():
-                if dry_run:
-                    record("unlink_obsolete_rule", existing, os.readlink(existing))
-                else:
-                    target = os.readlink(existing)
+                target = os.readlink(existing)
+                if not dry_run:
                     existing.unlink()
-                    record("unlink_obsolete_rule", existing, target)
+                record("prune_plugin_rule_link", existing, f"moved to {rules_dst} (was -> {target})")
             else:
                 stash_existing(existing)
-for rule_src in managed_rules:
-    ensure_link(rule_src, rules_dst / rule_src.name)
+    remove_if_empty(plugin_rules_dst)
 
-# 3. Host-local MCP config: preserve existing; optionally seed when absent
-mcp_dst = plugin_root / "mcp_config.json"
-mcp_tpl = gemini_src / "mcp_config.template.json"
-if mcp_dst.exists() or mcp_dst.is_symlink():
-    record("preserve_host_local", mcp_dst, "existing mcp_config.json untouched")
-elif seed_mcp and mcp_tpl.is_file():
-    if dry_run:
-        record("seed_mcp_template", mcp_dst, f"from {mcp_tpl}")
-    else:
-        rendered = mcp_tpl.read_text(encoding="utf-8").replace("${HOME}", str(Path.home()))
-        mcp_data = json.loads(rendered)
-        if not (hwp_checkout / "scripts" / "claude-browser-config.mjs").is_file():
-            mcp_data.get("mcpServers", {}).pop("hwp-browser", None)
-        mcp_dst.parent.mkdir(parents=True, exist_ok=True)
-        mcp_dst.write_text(json.dumps(mcp_data, indent=2) + "\n", encoding="utf-8")
-        mcp_dst.chmod(0o600)
-        record("seed_mcp_template", mcp_dst, f"from {mcp_tpl}")
+if not guidance_only and plugin_skills_dst.is_dir():
+    for existing in sorted(plugin_skills_dst.iterdir()):
+        if is_managed_skill_link(existing):
+            target = os.readlink(existing)
+            if not dry_run:
+                existing.unlink()
+            record("prune_plugin_skill_link", existing, f"moved to {skills_json_dst} (was -> {target})")
+    remove_if_empty(plugin_skills_dst)
 
-# 4. Skills from agent-skills/skills/gemini + optional hwp-agent-edit
-if not guidance_only:
-    if skills_dst.is_dir():
-        for existing in sorted(skills_dst.iterdir()):
-            if existing.is_symlink():
-                link_target = os.readlink(existing)
-                managed_origin = (
-                    "/agent-skills/skills/" in link_target
-                    or link_target.endswith("/skills/hwp-agent-edit")
-                )
-                if existing.name not in desired_skills and (not existing.exists() or managed_origin):
-                    if dry_run:
-                        record("prune_skill_link", existing, f"was -> {link_target}")
-                    else:
-                        existing.unlink()
-                        record("prune_skill_link", existing, f"was -> {link_target}")
-    for name, src in sorted(desired_skills.items()):
-        ensure_link(src, skills_dst / name)
-
-# 5. Optional: disable dead orca-status hook when ~/.orca hook script is absent
-if disable_orca:
-    orca_script = Path.home() / ".orca" / "agent-hooks" / "antigravity-hook.sh"
-    global_hooks = config_dir / "hooks.json"
-    if not orca_script.exists() and global_hooks.is_file():
-        hooks_data = json.loads(global_hooks.read_text(encoding="utf-8"))
-        orca_entry = hooks_data.get("orca-status")
-        if isinstance(orca_entry, dict) and orca_entry.get("enabled", True) is not False:
-            if dry_run:
-                record("disable_dead_orca_hook", global_hooks, "set orca-status.enabled = false")
-            else:
-                stash_copy = restore_root / "global_hooks.json.before"
-                stash_copy.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(global_hooks, stash_copy)
-                orca_entry["enabled"] = False
-                global_hooks.write_text(json.dumps(hooks_data, indent=2) + "\n", encoding="utf-8")
-                record("disable_dead_orca_hook", global_hooks, f"saved original to {stash_copy}")
-
-# 6. Invariant check: config.json untouched
+# 4. Invariant check: config.json untouched
 after_stat = (config_json.stat().st_mtime_ns, config_json.stat().st_size) if config_json.exists() else None
 if config_json_stat != after_stat:
     sys.stderr.write("[ERR ] Invariant violation: config.json metadata changed!\n")
     raise SystemExit(2)
 
+hwp_note = str(hwp_checkout) if hwp_checkout is not None else "not present on host"
 print(
     f"\nAntigravity (Gemini) installation summary ({'dry-run' if dry_run else 'applied'})\n"
-    f"  plugin root:    {plugin_root}\n"
-    f"  guidance rules: {gemini_src / 'rules'} ({len(managed_rules)} files)\n"
-    f"  skills scope:   {'unchanged (--guidance-only)' if guidance_only else str(skills_home / 'skills' / 'gemini')}\n"
+    f"  global rules:   {rules_dst} ({len(managed_rules)} files)\n"
+    f"  skills config:  {'unchanged (--guidance-only)' if guidance_only else f'{skills_json_dst} ({desired_skill_count} skills)'}\n"
+    f"  hwp checkout:   {hwp_note}\n"
+    f"  hooks plugin:   {plugin_root}\n"
     f"  config.json:    untouched\n"
 )
 PY

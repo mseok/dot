@@ -38,16 +38,17 @@ for r in dot agent-skills; do
   emit "{\"repo\":\"$r\",\"head\":\"$(git -C "$d" rev-parse --short HEAD)\",\"origin\":\"$(git -C "$d" rev-parse --short origin/main)\",\"ahead\":$1,\"behind\":$2,\"dirty\":$(git -C "$d" status --short | wc -l | tr -d ' '),\"stash\":$(git -C "$d" stash list | wc -l | tr -d ' ')}"
 done
 sha=$( (shasum -a 256 "$HOME/dot/ai/codex/AGENTS.md" 2>/dev/null || sha256sum "$HOME/dot/ai/codex/AGENTS.md") | cut -c1-12)
-emit "{\"agents\":\"$sha\",\"codex_link\":\"$(readlink "$HOME/.codex/AGENTS.md")\",\"claude_link\":\"$(readlink "$HOME/.claude/CLAUDE.md")\",\"override\":$([ -e "$HOME/.codex/AGENTS.override.md" ] && echo true || echo false)}"
-for a in codex claude; do
-  n=0; local_names=""
-  for x in "$HOME/.$a/skills"/*; do
-    b=$(basename "$x"); t=$(readlink "$x")
-    case "$t" in "$HOME/agent-skills/skills/"*) n=$((n+1));; *) [ "$b" = synced ] || local_names="$local_names $b";; esac
-  done
-  emit "{\"skills\":\"$a\",\"repo_links\":$n,\"broken\":$(find -L "$HOME/.$a/skills" -maxdepth 1 -type l | wc -l | tr -d ' '),\"local\":\"${local_names# }\"}"
+gemini_present=$([ -d "$HOME/.gemini/config" ] && echo true || echo false)
+gemini_link=$(readlink "$HOME/.gemini/config/rules/AGENTS.md" 2>/dev/null || true)
+emit "{\"agents\":\"$sha\",\"codex_link\":\"$(readlink "$HOME/.codex/AGENTS.md" 2>/dev/null || true)\",\"gemini_present\":$gemini_present,\"gemini_link\":\"$gemini_link\",\"override\":$([ -e "$HOME/.codex/AGENTS.override.md" ] && echo true || echo false)}"
+n=0; local_names=""
+for x in "$HOME/.codex/skills"/*; do
+  [ -e "$x" ] || [ -L "$x" ] || continue
+  b=$(basename "$x"); t=$(readlink "$x" 2>/dev/null || true)
+  case "$t" in "$HOME/agent-skills/skills/"*) n=$((n+1));; *) [ "$b" = synced ] || local_names="$local_names $b";; esac
 done
-if [ -d "$HOME/.gemini/config/plugins/migrated-settings" ]; then
+emit "{\"skills\":\"codex\",\"repo_links\":$n,\"broken\":$(find -L "$HOME/.codex/skills" -maxdepth 1 -type l 2>/dev/null | wc -l | tr -d ' '),\"local\":\"${local_names# }\"}"
+if [ -d "$HOME/.gemini/config" ]; then
   if [ -x "$HOME/dot/bin/install_gemini.sh" ]; then
     g_out=$("$HOME/dot/bin/install_gemini.sh" --check 2>&1)
     g_rc=$?
@@ -55,7 +56,7 @@ if [ -d "$HOME/.gemini/config/plugins/migrated-settings" ]; then
     g_out="install_gemini.sh missing"
     g_rc=1
   fi
-  GEMINI_OUT="$g_out" GEMINI_RC="$g_rc" python3 -c 'import json,os; lines=os.environ["GEMINI_OUT"].strip().splitlines(); last=lines[-1] if lines else ""; summary=("migrated-settings " + last[last.find("("):]) if os.environ["GEMINI_RC"] == "0" and "(" in last else last; print(json.dumps({"gemini": True, "ok": os.environ["GEMINI_RC"] == "0", "summary": summary}))'
+  GEMINI_OUT="$g_out" GEMINI_RC="$g_rc" python3 -c 'import json,os; lines=os.environ["GEMINI_OUT"].strip().splitlines(); last=lines[-1] if lines else ""; summary=("config " + last[last.find("("):]) if os.environ["GEMINI_RC"] == "0" and "(" in last else last; print(json.dumps({"gemini": True, "ok": os.environ["GEMINI_RC"] == "0", "summary": summary}))'
 else
   emit '{"gemini":false}'
 fi
@@ -63,7 +64,7 @@ if [ -x "$HOME/.local/bin/obsidian-research" ]; then
   pending=$("$HOME/.local/bin/obsidian-research" status 2>/dev/null | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["pending"]))' 2>/dev/null || echo -1)
   url=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.config/obsidian-mcp/client.json"))).get("gateway_url",""))' 2>/dev/null)
   code=""; [ -n "$url" ] && code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url/mcp")
-  emit "{\"research\":true,\"pending\":$pending,\"gateway_url\":\"$url\",\"gateway_http\":\"$code\",\"hooks_claude\":$(grep -c obsidian-research "$HOME/.claude/settings.json" 2>/dev/null || echo 0),\"hooks_codex\":$(grep -c obsidian-research "$HOME/.codex/hooks.json" 2>/dev/null || echo 0)}"
+  emit "{\"research\":true,\"pending\":$pending,\"gateway_url\":\"$url\",\"gateway_http\":\"$code\",\"hooks_codex\":$(grep -c obsidian-research "$HOME/.codex/hooks.json" 2>/dev/null || echo 0)}"
 else
   emit '{"research":false}'
 fi
@@ -150,10 +151,14 @@ def host_checks(host, facts, agents_majority):
             )
         )
     agents = facts.get("agents", {})
-    linked = all(
-        link.endswith("/dot/ai/codex/AGENTS.md")
-        for link in (agents.get("codex_link", ""), agents.get("claude_link", ""))
+    codex_ok = agents.get("codex_link", "").endswith("/dot/ai/codex/AGENTS.md")
+    gemini_ok = (
+        not agents.get("gemini_present")
+        or agents.get("gemini_link", "").endswith(
+            ("/dot/ai/codex/AGENTS.md", "/dot/ai/gemini/rules/AGENTS.md")
+        )
     )
+    linked = codex_ok and gemini_ok
     level = (
         "bad"
         if agents.get("override")
@@ -182,7 +187,7 @@ def host_checks(host, facts, agents_majority):
     if gemini.get("gemini"):
         rows.append(
             (
-                "gemini plugin",
+                "antigravity",
                 "ok" if gemini.get("ok") else "bad",
                 gemini.get("summary") or ("verified" if gemini.get("ok") else "check failed"),
             )

@@ -1,40 +1,73 @@
 #!/usr/bin/env python3
-"""Register the shared agent-guard PreToolUse handlers in host-local Claude Code and Codex settings."""
+"""Register the unified `agent-guard pre-tool` PreToolUse handler in host-local Codex hooks.json."""
 import argparse
+from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import shlex
+import stat
 import sys
+import tempfile
 
-from install_anti_slop_hooks import publish
-
-RULES = {
-    'login-scan': 'Bash',
-    'identifiers': 'Bash|Agent|Task|spawn_agent|send_input|WebFetch|WebSearch|web_run|web_search',
-    'git': 'Bash|.*exec_command|shell|local_shell',
-    'spend': 'Bash|.*exec_command|shell|local_shell',
-}
-SPEND_SESSION_CMD = (
-    "/bin/sh -c 'if [ -f /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence ]; "
-    "then python3 -I /Volumes/ExternalSSD/Services/spend-evidence/bin/spend-evidence status --hook codex; fi'"
+PRE_TOOL_MATCHER = (
+    'Bash|exec|.*exec_command|shell|shell_command|local_shell|unified_exec|run_command|'
+    'Agent|Task|spawn_agent|send_input|delegate_task|t3_thread_send|t3_thread_launch|'
+    'WebFetch|WebSearch|web_run|web_search'
 )
 CONFIG = Path.home() / '.config' / 'agent-guard'
+
+
+def publish(path, before, encoded, label='agent-guard'):
+    if before == encoded:
+        print(str(path) + ': unchanged')
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if (path.read_bytes() if path.exists() else None) != before:
+        raise ValueError('Configuration changed while preparing: ' + str(path))
+    mode = stat.S_IMODE(path.stat().st_mode) if before is not None else 0o600
+    if before is not None:
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
+        backup = path.with_name(path.name + '.' + label + '-backup-' + stamp)
+        with backup.open('xb') as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(before)
+            stream.flush()
+            os.fsync(stream.fileno())
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.' + label + '-', delete=False) as stream:
+            temporary = Path(stream.name)
+            os.fchmod(stream.fileno(), mode)
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if (path.read_bytes() if path.exists() else None) != before:
+            raise ValueError('Configuration changed before publication: ' + str(path))
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()
+    print(str(path) + ': installed')
 
 
 def prepare(path, hook):
     before = path.read_bytes() if path.exists() else None
     config = json.loads(before) if before is not None else {}
     groups = config.setdefault('hooks', {}).setdefault('PreToolUse', [])
-    for rule, matcher in RULES.items():
-        command = shlex.join([sys.executable, '-I', str(hook), rule])
-        present = any(handler.get('command') == command for group in groups
-                      for handler in group.get('hooks', []))
-        if not present:
-            # Appending keeps the indexes, and so the Codex trust entries, of existing handlers.
-            groups.append({'matcher': matcher, 'hooks': [{'type': 'command', 'command': command, 'timeout': 10}]})
-    sess_groups = config.setdefault('hooks', {}).setdefault('SessionStart', [])
-    if not any(h.get('command') == SPEND_SESSION_CMD for g in sess_groups for h in g.get('hooks', [])):
-        sess_groups.append({'hooks': [{'type': 'command', 'command': SPEND_SESSION_CMD, 'timeout': 5}]})
+    command = shlex.join([sys.executable, '-I', str(hook), 'pre-tool'])
+    existing = next(
+        (group for group in groups if any(handler.get('command') == command for handler in group.get('hooks', []))),
+        None,
+    )
+    if existing is not None:
+        existing['matcher'] = PRE_TOOL_MATCHER
+    else:
+        # Appending keeps the indexes, and so the Codex trust entries, of existing handlers.
+        groups.append({
+            'matcher': PRE_TOOL_MATCHER,
+            'hooks': [{'type': 'command', 'command': command, 'timeout': 10}],
+        })
     encoded = (json.dumps(config, ensure_ascii=False, indent=2) + '\n').encode()
     return before, encoded
 
@@ -42,13 +75,11 @@ def prepare(path, hook):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--codex-home', type=Path, default=Path.home() / '.codex')
-    parser.add_argument('--claude-home', type=Path, default=Path.home() / '.claude')
     args = parser.parse_args()
     hook = Path(__file__).resolve().with_name('agent-guard')
-    destinations = [args.codex_home / 'hooks.json', args.claude_home / 'settings.json']
-    plans = [(path, *prepare(path, hook)) for path in destinations]
-    for path, before, encoded in plans:
-        publish(path, before, encoded, label='agent-guard')
+    destination = args.codex_home / 'hooks.json'
+    before, encoded = prepare(destination, hook)
+    publish(destination, before, encoded, label='agent-guard')
     for name in ['login-hosts', 'identifiers']:
         if not (CONFIG / name).exists():
             print(f'{CONFIG / name} is missing; that rule stays inactive until it exists')

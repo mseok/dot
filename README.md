@@ -1,8 +1,8 @@
 # Dotfiles
 
 Personal dotfiles for macOS, Linux, and sudo-less HPC environments: shell, editor,
-terminal tools, macOS window management, and the shared agent harness (Codex,
-Claude Code, Antigravity).
+terminal tools, macOS window management, and the shared agent harness (Codex and
+Antigravity).
 
 ## Quick start
 
@@ -15,9 +15,9 @@ curl -fsSL https://raw.githubusercontent.com/mseok/dot/main/bootstrap.sh | bash 
 `--bootstrap` asks for the sudo password once and keeps it alive for the whole
 run. It stops only for the App Store sign-in and the GitHub browser login, then
 installs Homebrew and the `Brewfile`, clones the private repositories
-(`agent-skills`, `Tether`, `clipway`, `T3-Hosts`), links every config, applies the macOS
-defaults, installs the Codex/Claude/Antigravity harness, sets up Xcode (license,
-first launch, Metal toolchain), and builds Clipway and Tether. It ends with the
+(`agent-skills`, `clipway`, `T3-Hosts`), links every config, applies the macOS
+defaults, installs the Codex/Antigravity harness, sets up Xcode (license,
+first launch, Metal toolchain), and builds Clipway. It ends with the
 few steps macOS only allows by hand (Accessibility for AeroSpace, the Tailscale
 system extension, Raycast onboarding). Every step is idempotent: rerun it to
 finish whatever was interrupted. Details: `bin/bootstrap_macos.sh`.
@@ -48,9 +48,8 @@ on larger storage. See `bin/initialize_ubuntu.sh`.
 | Editor | `config/nvim` (native `vim.pack`, Neovim 0.12+) |
 | Window management (macOS) | `config/aerospace`, `config/sketchybar` (+ Borders) |
 | Git (shared) / Git (this host only) | `config/git/.gitconfig` / `~/.gitconfig.local` |
-| Agent guidance and hooks | `ai/codex`, `ai/claude`, `ai/gemini`; skills in `~/agent-skills` |
-| Claude Code mods (optional) | `.claude-plugin` folders in `~/agent-skills/skills/codex`, linked by `bin/install_claude.sh` |
-| Private apps built from source (Tether, Clipway) | `bin/bootstrap_macos.sh` (`install.sh --bootstrap`) |
+| Agent guidance and hooks | `ai/codex`, `ai/gemini`; skills in `~/agent-skills` |
+| Private apps built from source (Clipway) | `bin/bootstrap_macos.sh` (`install.sh --bootstrap`) |
 
 The terminal is herdr. Installers back up an existing regular file before
 linking over it and never overwrite a non-empty directory.
@@ -157,8 +156,9 @@ It installs or refreshes:
   the complete policy for server execution;
 - on Linux/HPC only (or with `--hpc`), `$CODEX_HOME/rules/hpc.rules` as a link
   to the repository policy; and
-- personal Codex and Claude skills from the separate `~/agent-skills` Git
-  repository, using individual links under their user skill directories.
+- personal Codex and Antigravity skills from the separate `~/agent-skills` Git
+  repository, using individual links under `~/.codex/skills` and
+  `~/.gemini/config/skills.json`.
 
 ### Migrate skills out of an existing dot checkout
 
@@ -167,9 +167,8 @@ It installs or refreshes:
 ~/dot/bin/migrate_agent_skills.sh
 ```
 
-This extracts `ai/codex/skills` and `ai/claude/skills` into
-`~/agent-skills/skills/codex`, the one scope both clients install from
-(`skills/claude` there is a link to it), including uncommitted personal skills.
+This extracts `ai/codex/skills` into `~/agent-skills/skills/codex` and links
+`skills/gemini -> codex` so Codex and Antigravity share one canonical skill set.
 Set `AGENT_SKILLS_HOME` or pass `--destination PATH` for a different location.
 The normal Codex installer invokes the same idempotent migration.
 
@@ -216,30 +215,24 @@ present at c2f2b24). Nothing copies the common policy into an
 override. Installation and guidance migration do not audit the live cluster.
 See [the Codex guidance guide](ai/codex/README.md) for source ownership and scope.
 
-### Claude Code
-
-Claude Code shares the Codex guidance and skills. `~/dot/bin/install_claude.sh`
-links `~/.claude/CLAUDE.md` to the common `ai/codex/AGENTS.md` and mirrors the
-user skills installed below `~/.codex/skills` as individual links below
-`~/.claude/skills`. Any optional Claude Code mod kept in `~/agent-skills/skills/codex`
-(a folder with `.claude-plugin/plugin.json` and no `SKILL.md`) is linked there too, where Claude Code loads it as
-a plugin. It runs after the Codex installer; set `DOT_SKIP_CLAUDE=1` to skip it. `settings.json`, credentials, MCP registrations and hooks stay
-host-local. See [the Claude guidance guide](ai/claude/README.md).
-
 ### Antigravity (Gemini)
 
-Antigravity loads the same `ai/codex/AGENTS.md` as Codex and Claude Code
-through `ai/gemini/rules/AGENTS.md`. Its own installer, `~/dot/bin/install_gemini.sh`, symlinks
-`plugin.json`, `hooks.json`, `hooks/agy_agent_guard.py`, `rules/*.md` (lean
-always-on `AGENTS.md` plus `trigger: model_decision` situational rules), and
-skills from `~/agent-skills/skills/gemini` (linked to `codex`) into
-`~/.gemini/config/plugins/migrated-settings/` (plus `hwp-agent-edit` when its
-checkout is present on the host). Verify installed symlinks with
-`~/dot/bin/install_gemini.sh --check`. Host-local `~/.gemini/config/config.json`
-and existing `mcp_config.json` are never modified. On macOS `install.sh` runs
-it after the Codex installer (set `DOT_SKIP_GEMINI=1` to skip); the
-Antigravity app and its `agy` CLI come from the `Brewfile` (`antigravity`,
-`antigravity-cli`; update `agy` with Homebrew, not `agy update`). See
+Antigravity loads the same `ai/codex/AGENTS.md` as Codex. Its installer,
+`~/dot/bin/install_gemini.sh`, places rules directly in `~/.gemini/config/rules/`
+(`AGENTS.md` and `gemini-commit-author.md`) and writes `~/.gemini/config/skills.json`
+pointing to `~/agent-skills/skills/gemini` (plus `hwp-agent-edit` when
+`hwp-local-editor` is detected at `~/src/hwp-local-editor` or
+`/Volumes/ExternalSSD/inbox/hwp-local-editor`), so T3 Code's isolated
+`--gemini-dir` profile and standalone `agy` CLI both load 100% of rules and
+skills with zero double-loading. It also keeps
+`~/.gemini/config/plugins/migrated-settings/` clean as a hooks-only plugin
+(`plugin.json`, `hooks.json`, `hooks/agy_agent_guard.py`). Verify installed
+links and manifest with `~/dot/bin/install_gemini.sh --check`. Host-local
+`~/.gemini/config/config.json` is never modified, and MCP servers are managed
+in T3 Code (`Settings > Tools`). `install.sh` runs it after the Codex installer
+on macOS and on Linux hosts with `agy` or `~/.gemini/config` (set
+`DOT_SKIP_GEMINI=1` to skip); on macOS update `agy` with Homebrew
+(`brew upgrade --cask antigravity-cli`), not `agy update`. See
 [the Antigravity guidance guide](ai/gemini/README.md).
 
 ## Obsidian MCP (macOS, optional)
@@ -248,7 +241,7 @@ This dotfiles repository does not install an Obsidian REST API, ngrok tunnel, or
 
 The current system uses the private `obsidian-mcp-gateway` and `obsidian-main-plugin` projects. It runs as the local `local.obsidian-mcp-gateway` LaunchAgent on `127.0.0.1:39123`; Codex connects through `obsidian_main`.
 
-- The Mac mini SSD vault is canonical; devices use Obsidian Sync. Every vault rule lives in `~/agent-skills/skills/codex/obsidian-main-note/references/obsidian-policy.md`.
+- The Mac mini SSD vault is canonical; devices use Obsidian Sync. Every vault rule lives in `~/agent-skills/skills/codex/obsidian-agent-record/references/obsidian-policy.md`.
 - Agents read and write only through the gateway: the Mac mini host works on the whole vault outside hidden folders, remote hosts on their own records and shared question reports.
 - Check local availability with `curl -fsS http://127.0.0.1:39123/healthz` and Codex registration with `codex mcp list`.
 - Do not restore the retired REST/ngrok scripts from older revisions of this repository.
