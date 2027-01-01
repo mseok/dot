@@ -47,8 +47,8 @@ Options:
   --gemini-config-dir PATH   Target Antigravity config root (default: ~/.gemini/config).
   --dot-home PATH            Source dot checkout root (default: parent of script dir).
   --agent-skills-home PATH   Source agent-skills root (default: ~/agent-skills).
-  --hwp-checkout PATH        hwp-local-editor checkout (default: auto-detect ~/src/hwp-local-editor
-                             then /Volumes/ExternalSSD/inbox/hwp-local-editor).
+  --hwp-checkout PATH        hwp-local-editor checkout (default: auto-detect ~/src/hwp-local-editor,
+                             <dot-home>/../src/hwp-local-editor, then /Volumes/ExternalSSD/inbox/hwp-local-editor).
   --plugin-dir NAME          Hooks plugin directory name (default: migrated-settings).
   --restore-dir PATH         Directory where replaced non-symlink files are moved.
   --guidance-only            Install rules and hooks plugin without changing skills.json.
@@ -160,6 +160,7 @@ def detect_hwp_checkout(explicit: str) -> Path | None:
         return candidate.resolve() if (candidate / "skills" / "hwp-agent-edit" / "SKILL.md").is_file() else None
     for candidate in (
         Path.home() / "src" / "hwp-local-editor",
+        dot_home.parent / "src" / "hwp-local-editor",
         Path("/Volumes/ExternalSSD/inbox/hwp-local-editor"),
     ):
         if (candidate / "skills" / "hwp-agent-edit" / "SKILL.md").is_file():

@@ -118,6 +118,41 @@ class InstallGeminiTest(unittest.TestCase):
         chk = self.run_installer('--hwp-checkout', str(ext_hwp), '--check')
         self.assertEqual(chk.returncode, 0, chk.stderr + chk.stdout)
 
+    def test_auto_detects_sibling_dot_parent_src_hwp(self):
+        # Simulates runpod-hub where HOME=/root but dot + src/hwp-local-editor live under /workspace/home
+        ws = self.base / 'workspace-home'
+        dot_copy = ws / 'dot'
+        dot_copy.mkdir(parents=True)
+        (dot_copy / 'ai').symlink_to(DOT_ROOT / 'ai', target_is_directory=True)
+        hwp = ws / 'src/hwp-local-editor'
+        make_skill(hwp / 'skills', 'hwp-agent-edit')
+
+        env = {**os.environ, 'HOME': str(self.home), 'HWP_CHECKOUT': ''}
+        res = subprocess.run(
+            [
+                'bash', str(INSTALL_GEMINI),
+                '--gemini-config-dir', str(self.gemini_cfg),
+                '--dot-home', str(dot_copy),
+                '--agent-skills-home', str(self.agent_skills),
+            ],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+        manifest = json.loads((self.gemini_cfg / 'skills.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['entries'][1], {'path': str(hwp / 'skills'), 'include_only': ['hwp-agent-edit']})
+        chk = subprocess.run(
+            [
+                'bash', str(INSTALL_GEMINI),
+                '--gemini-config-dir', str(self.gemini_cfg),
+                '--dot-home', str(dot_copy),
+                '--agent-skills-home', str(self.agent_skills),
+                '--check',
+            ],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        self.assertEqual(chk.returncode, 0, chk.stderr + chk.stdout)
+        self.assertIn('3 skills', chk.stdout)
+
     def test_host_without_hwp_checkout_installs_and_checks_cleanly(self):
         # Pass a nonexistent explicit checkout so even hosts with /Volumes/ExternalSSD are isolated
         absent = self.base / 'no-hwp-here'
