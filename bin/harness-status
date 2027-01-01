@@ -64,7 +64,9 @@ if [ -x "$HOME/.local/bin/obsidian-research" ]; then
   pending=$("$HOME/.local/bin/obsidian-research" status 2>/dev/null | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["pending"]))' 2>/dev/null || echo -1)
   url=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.config/obsidian-mcp/client.json"))).get("gateway_url",""))' 2>/dev/null)
   code=""; [ -n "$url" ] && code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url/mcp")
-  emit "{\"research\":true,\"pending\":$pending,\"gateway_url\":\"$url\",\"gateway_http\":\"$code\",\"hooks_codex\":$(grep -c obsidian-research "$HOME/.codex/hooks.json" 2>/dev/null || echo 0)}"
+  hooks_codex=$(grep -c obsidian-research "$HOME/.codex/hooks.json" 2>/dev/null || true)
+  [ -n "$hooks_codex" ] || hooks_codex=0
+  emit "{\"research\":true,\"pending\":$pending,\"gateway_url\":\"$url\",\"gateway_http\":\"$code\",\"hooks_codex\":$hooks_codex}"
 else
   emit '{"research":false}'
 fi
